@@ -269,7 +269,8 @@ function depositsLegendHTML(fin, pick, sw, head) {
 }
 
 // ── Ages (G5): each technological age's resources — what its people could reach (geology/ages.js) — over the rocks muted:
-// "All" is each place's richest resource (a tie to the scarcer), a second one there at moderate or better as fine stripes
+// "All" is each place's richest resource (a tie to the scarcer; a common one — building clay — gives way at an equal grade),
+// a second one there at moderate or better as fine stripes
 // of its colour (developer, 2026-10-19: "A for sure, but we should be cognisant of overlap"); a resource alone; or the
 // age's potential (bronze, ironworking). The legend's entries are the switch: tap one to see it alone ──
 const ageGrids = new WeakMap();
@@ -295,7 +296,7 @@ function ageGrid(fin, ageId, pick) {
     const g = { w: Dp.w, h: Dp.h, step: Dp.step, v: new Float32Array(size), k: null, v2: null, k2: null, rgb: [0, 0, 0], offshore: false };
     if (pick === DEP_ALL) {
         g.k = new Int16Array(size).fill(-1); g.v2 = new Float32Array(size); g.k2 = new Int16Array(size).fill(-1);
-        const scarce = A.shares.map(s => s[1] + s[2]), grade = x => (x >= p2 ? 3 : x >= p1 ? 2 : x >= p0 ? 1 : 0);
+        const scarce = A.shares.map((s, i) => (A.age.resources[i].common ? Infinity : s[1] + s[2])), grade = x => (x >= p2 ? 3 : x >= p1 ? 2 : x >= p0 ? 1 : 0);
         for (let j = 0; j < Dp.cells.length; j++) {
             // (the winner: the higher grade, a tie to the scarcer; the second: the richest other at moderate or better)
             let b = -1, bg = 0, bv = 0, s = -1, sv = 0;

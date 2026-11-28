@@ -629,7 +629,7 @@ tools/             check scripts (+ lib/check-kit.mjs: shared frame helpers), tr
    with source rock having its oil window somewhere in it. The climate's crusts follow the ground (`deposits.ground`):
    laterite and bauxite on interfluves and plateau tops (iron laterite richest over iron-rich rock), peat and bog iron
    on wet floors, salt flats in pans. Iron also in most mountain belts (veins and replacements, an arc's
-   magnetite-apatite); building stone by how much of each rock lies within a haul (`haulKm`, on the coarse grid) and, in
+   magnetite-apatite); building stone by how much of each rock lies within a haul (the coarse grid's half-degree cells, read between) and, in
    hill country, the district's other formations its valleys bare (`formationKm`, `formationReach`) — a little good stone
    enough (`enough`: richness rises fast with the share, then holds) — × how easily it is got at (hill country bare,
    plains under silt, loess and red earth, ice-scoured ground bare) × each stone's own quarry districts; the ice's

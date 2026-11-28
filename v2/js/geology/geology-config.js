@@ -120,8 +120,8 @@ export const GEOLOGY = {
             plainAccess: 0.6,       // on a flat plain, this much of its stone is got at (fewer crags; its silt and loess apart)
             weatheredLoss: 0.6,     // deep tropical weathering hides up to this much more of a plain's stone
             scouredGain: 1.25,      // ground the glaciers scoured: its bedrock bare
-            haulKm: 30,             // stone is carted from quarries about this far (a cart's haul doubled stone's price every
-                                    // 15–20 km: the rocks within it are the place's — 15–40 km)
+            // (the haul: stone is carted from quarries ~30 km at most — a cart doubled stone's price every 15–20 km — the
+            // rocks within it the place's: deposits.js reads them off its half-degree grid, between its cells)
             formationKm: 100,       // the formations of a district — the beds of the column, a belt's zones, a shield's domes
                                     // and keels — the rocks over about this far…
             formationReach: 0.5,    // …which hill country's valleys, scarps and crags bare within a haul: up to this much of
@@ -130,15 +130,15 @@ export const GEOLOGY = {
                                     // ~63 % of its richness (one good quarry serves a town; 0.1–0.35)
             quarry: 0.4,            // a formation at its best — each stone its own quarry districts (Carrara, Portland, Aswan):
                                     // up to this much richer
-            fieldstone: 0.45,       // the ice's boulders and cobbles — granite and gneiss carried from the hard rock up-ice —
+            fieldstone: 0.35,       // the ice's boulders and cobbles — granite and gneiss carried from the hard rock up-ice —
                                     // on the ground it crossed (the Baltic's fieldstone churches, New England's walls): up to
-                                    // this richness (poor to just moderate: serviceable, never a quarry's)
+                                    // this richness (poor: serviceable, never a quarry's)
             gain: 1,                // the richness × this
             // clay for brick, adobe, cob and rammed earth — the commonest building material: how good a brick earth each
             // ground gives (river and delta silt the best; loess the brickearth; the ice's boulder clay; weathered shale and
             // slate; a little in most soils, a little more in the deep red earth of the warm wet belts; dune sand none)
             clayOf: { river: 1, loess: 0.9, till: 0.5, dune: 0.03, shale: 0.8, slate: 0.25, basalt: 0.2, other: 0.12, deepRed: 0.1 },
-            clayEnough: 0.5,        // …its richness rising with the brick earth around as stone's does with its share (slower:
+            clayEnough: 0.6,        // …its richness rising with the brick earth around as stone's does with its share (slower:
                                     // a brick pit wants a good bed, not a trace)
             clayHills: 0.6,         // clay in hill country this much of a plain's (soils thin on the slopes)
             clayScoured: 0.3,       // on rock the ice scoured bare, its soils this much of what they were
@@ -261,5 +261,5 @@ export const PRIORS = {
     domeKm: [60, 140],
     beltSpacingKm: [150, 300],
     lithology: { solubleHard: [0.2, 0.5], solubleRainMm: [[300, 800], [1000, 2000]] },
-    deposits: { buildingStone: { haulKm: [15, 40], formationKm: [60, 160], formationReach: [0.3, 0.7], enough: [0.1, 0.35], fieldstone: [0.3, 0.6] } },
+    deposits: { buildingStone: { formationKm: [60, 160], formationReach: [0.3, 0.7], enough: [0.1, 0.35], fieldstone: [0.25, 0.5], clayEnough: [0.4, 0.8] } },
 };

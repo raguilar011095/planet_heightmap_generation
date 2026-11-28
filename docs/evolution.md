@@ -106,8 +106,9 @@ On a detailed moment, Geology shows what the history left in the rock.
   contact; in hill country the valleys and scarps bare the district's other formations too. It is richest where bedrock
   is bare (hills, ground the ice scoured) and poorest on plains buried in silt or deep red earth; each stone has its own
   quarry districts, and the ice left fieldstone (granite and gneiss boulders) on the plains it crossed. Clay for brick,
-  adobe and cob is almost everywhere: richest on river plains, loess and shale, none in dune sand. Nothing can be
-  quarried under today's ice sheets.
+  adobe and cob is almost everywhere: richest on river plains, loess and shale, none in dune sand. On the map each place
+  shows its richest, with stripes for a second at moderate or better; clay, being everywhere, gives way to a stone of the
+  same grade (the readout lists everything there). Nothing can be quarried under today's ice sheets.
 - **Districts**: hover a deposit for its district's story, read off the history (*"quartz veins deep in a collision belt
   last active 320 Myr ago"*), and its rank on the world. The readout gives each landmass's share of every resource.
 

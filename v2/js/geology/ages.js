@@ -71,7 +71,8 @@ export const AGES = [
         { id: 'volcanic', name: 'Basalt and tuff', rgb: [120, 100, 140], from: [['stoneVolcanic', 1]] },
         { id: 'marble', name: 'Marble', rgb: [240, 238, 230], from: [['stoneMarble', 1]] },
         { id: 'slate', name: 'Slate', rgb: [96, 106, 128], from: [['stoneSlate', 1]] },
-        { id: 'clay', name: 'Clay', rgb: [190, 100, 70], from: [['clay', 1]] }] },
+        // (common: everywhere a little — at an equal grade a stone shows instead; the readout lists it)
+        { id: 'clay', name: 'Clay', rgb: [190, 100, 70], from: [['clay', 1]], common: true }] },
 ];
 
 /** A source's row in the deposits' grid ('m:' and a metal: its row after the systems). */

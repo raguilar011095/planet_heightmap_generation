@@ -131,6 +131,28 @@ at the best sources, absent on the big alluvial plains (as in Mesopotamia).
 New kinds of deposit change the deposits' rows: FINISH_VERSION 1 → 2 with no step (an older file's detailed moment is
 detailed again on opening; its history opens as ever); check-save.
 
+### D5 — Building materials within reach, overlapping (2026-11-28)
+
+Owner: building materials "likely too exclusive … there should likely be more of the common materials and more
+overlapping like in real life". Measured on the bench's three moments (2.5M): 80–82 % of the open land had exactly one
+material (mean 1.2 a place), clay under a third of it, 22 % no stone at all — the map was the Rocks map recoloured, each
+place the one rock that won its cell. Now (geology-config `deposits.buildingStone`, deposits.js):
+- **Within a haul**: each stone by its rock's share around (the coarse grid's half-degree cells, read between — about a
+  cart's ~30 km) or underfoot (the grid cell's own, so outcrops keep their outlines), so two kinds meet at every contact.
+- **The formations below**: in hill country the valleys, scarps and crags bare the district's other formations (rocks over
+  `formationKm`, `formationReach` of them); on a flat plain only the top bed shows.
+- **A little good stone is enough** (`enough`): richness rises fast with the share, then holds — one quarry serves a town.
+- **Each stone its own quarry districts** (they all read granite's before); **fieldstone** where the ice crossed (poor).
+- **Clay from almost every ground** by how good a brick earth it is (`clayOf`, `clayEnough`): river silt, loess, till,
+  shale, a little in most soils (a little more in the wet tropics' red earth), none in dune sand — the young sediment's
+  kinds handed over from rocks.js (`youngKind`). Nothing under today's ice.
+- **The Ages map**: clay is `common` (ages.js) — at an equal grade a stone shows instead; the readout lists everything.
+
+Result: mean 2.8–2.9 materials a place (poor or better), 1.2–1.5 moderate or better; 0.6–2 % with no stone; a second
+material striped on 37–50 % of the land (under 1 % before); clay poor or better on 68–72 %, moderate or better 14–18 %
+(the rivers, loess and shale vales), rich ~1 %; sandstone and limestone, the commonest stones, on about half the land;
+marble under 1 % moderate. The same at 640K. Cost: the deposits stage ~0.1–0.3 s more at 640K.
+
 ## Not changing
 
 The page's look (paper, ink contrast, legends), the Ages' reach and cut-offs, the readout, the exports' formats.
