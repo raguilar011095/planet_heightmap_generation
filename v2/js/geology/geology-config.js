@@ -52,6 +52,8 @@ export const GEOLOGY = {
     loessShow: [0.4, 0.9],      // …and loess (as a share of the finish's loessKm)
     tillShow: [0.2, 0.7],       // the last ice age's moraines and outwash, by its margin (0…1)
     lavaShow: [0.15, 0.5],      // a flood basalt's cap still on the ground (the finish's basalt field, 0…1)
+    blendCoverKm: 0.4,          // the column's blend (the building stone's): cover thinner than this over the basement lets
+                                // the basement into it — a valley's or a quarry's reach
 
     // ── the basement, by the setting the crust was last in and how deep it is worn (its grade) ──
     gradeKm: { slate: [4, 8], gneiss: [16, 24] },   // worn this deep: from the folded sediments and volcanics into slate and
@@ -122,10 +124,10 @@ export const GEOLOGY = {
             scouredGain: 1.25,      // ground the glaciers scoured: its bedrock bare
             // (the haul: stone is carted from quarries ~30 km at most — a cart doubled stone's price every 15–20 km — the
             // rocks within it the place's: deposits.js reads them off its half-degree grid, between its cells)
-            formationKm: 100,       // the formations of a district — the beds of the column, a belt's zones, a shield's domes
-                                    // and keels — the rocks over about this far…
-            formationReach: 0.5,    // …which hill country's valleys, scarps and crags bare within a haul: up to this much of
-                                    // them (none on a flat plain, where only the top bed shows)
+            columnReach: [0.25, 0.6],   // the column's blend (rocks.js: the cover's beds by its make-up, the basement's kinds
+                                    // where the cover is thin) as much as a haul reaches it: on a flat plain the first — its
+                                    // quarries cut into the beds just under them — in hill country the second, its valleys,
+                                    // scarps and crags baring many; the rest the rock at the surface
             enough: 0.2,            // a little good stone is enough: a rock on this share of the ground within reach gives
                                     // ~63 % of its richness (one good quarry serves a town; 0.1–0.35)
             quarry: 0.4,            // a formation at its best — each stone its own quarry districts (Carrara, Portland, Aswan):
@@ -262,5 +264,5 @@ export const PRIORS = {
     domeKm: [60, 140],
     beltSpacingKm: [150, 300],
     lithology: { solubleHard: [0.2, 0.5], solubleRainMm: [[300, 800], [1000, 2000]] },
-    deposits: { buildingStone: { formationKm: [60, 160], formationReach: [0.3, 0.7], enough: [0.1, 0.35], fieldstone: [0.25, 0.5], clayEnough: [0.4, 0.8] } },
+    deposits: { buildingStone: { columnReach: [[0.1, 0.4], [0.4, 0.8]], enough: [0.1, 0.35], fieldstone: [0.25, 0.5], clayEnough: [0.4, 0.8] } },
 };

@@ -231,7 +231,9 @@ function readRecord(mesh, simMesh, S, seed, cfg) {
  *          colArch: the structure's highs (0…255: a fold belt's anticlines, the far field's arches — oil's traps);
  *          youngBy: the land's share of young sediment laid by rivers, dunes, loess and the ice;
  *          youngKind: where young sediment won, which (1 a river's, 2 dunes, 3 loess, 4 the ice's; 0 none or a speck
- *          the majority filter turned — for the farming's soils)
+ *          the majority filter turned — for the farming's soils);
+ *          blendK, blendW (local.column): the column's blend at each cell — its three likeliest kinds and their shares × 255
+ *          (the cover's beds by its make-up, the basement's kinds where the cover is thin; the building stone's)
  */
 export function classifyRocks({ mesh, z, ocean, frame, simMesh, seed, cfg, recCell = null, on, local = {} }, G = GEOLOGY) {
     const n = mesh.numCells, { xyz } = mesh, rock = new Uint8Array(n), shares = new Float64Array(ROCK_COUNT);
@@ -303,6 +305,8 @@ export function classifyRocks({ mesh, z, ocean, frame, simMesh, seed, cfg, recCe
     let land = 0;
     // (where the surface meets the column, for the deposits — when asked: local.column)
     const colS = local.column ? new Uint16Array(n) : null, colT = local.column ? new Uint16Array(n) : null, colArch = local.column ? new Uint8Array(n) : null;
+    // (and the column's blend, for the building stone — when asked: each cell's three likeliest kinds and their shares, × 255)
+    const blendK = local.column ? new Uint8Array(3 * n) : null, blendW = local.column ? new Uint8Array(3 * n) : null, mix = new Float64Array(ROCK_COUNT);
     const youngBy = new Float64Array(4), youngKind = new Uint8Array(n), ci = new Int32Array(4), cw = new Float64Array(4), ti = new Int32Array(4), tw = new Float64Array(4);
     // the river plains: along the big rivers (floodplains); and deltas and basin floors — the land where the rivers laid
     // the most, about plainsShare of it (how much they lay differs with the detail; where they lay it does not), never where
@@ -336,7 +340,7 @@ export function classifyRocks({ mesh, z, ocean, frame, simMesh, seed, cfg, recCe
         land++;
         const w = rec[c];
         // (land the record has as sea — a delta built out, a strait filled — is young sediment)
-        if (!S.land[w]) { rock[c] = Rock.ALLUVIUM; shares[Rock.ALLUVIUM]++; youngBy[0]++; youngKind[c] = 1; continue; }
+        if (!S.land[w]) { rock[c] = Rock.ALLUVIUM; shares[Rock.ALLUVIUM]++; youngBy[0]++; youngKind[c] = 1; if (blendK) { blendK[3 * c] = Rock.ALLUVIUM; blendW[3 * c] = 255; } continue; }
         const x = xyz[3 * c], y = xyz[3 * c + 1], zz = xyz[3 * c + 2];
         // (the structure the surface drew here: an old belt's band, + on its hard ridges; the far field's fold, + on a crest)
         const band = cues ? cues[3 * c] / 127 : 0, farFold = cues ? cues[3 * c + 1] / 127 : 0, hard = band ? Math.exp(G.bandGain * band) : 1, soft = band ? 1 / hard : 1;
@@ -366,6 +370,7 @@ export function classifyRocks({ mesh, z, ocean, frame, simMesh, seed, cfg, recCe
         // (the far field's folds: a crest bares older beds, a trough keeps younger)
         if (farFold) s -= G.farFoldDepthKm * farFold;
         score.fill(0);
+        let cLime = 0, cSalt = 0, cSand = 0, cShale = 0;
         if (colT) colT[c] = Math.min(65535, Math.round(1000 * Math.max(0, T)));
         // (the structure's highs: a fold belt's anticlines, the far field's arches — where oil gathers)
         if (colArch) colArch[c] = Math.round(255 * Math.min(1, Math.max(0, -syn, farFold)));
@@ -381,6 +386,7 @@ export function classifyRocks({ mesh, z, ocean, frame, simMesh, seed, cfg, recCe
             const lime = carb * soft, salts = salt * soft;
             let sand = (clastic * (1 - shaleShare) + (i === 0 ? G.basalSand : 0)) * hard, shale = clastic * shaleShare * soft;
             const sum = lime + salts + sand + shale || 1;
+            cLime = lime / sum; cSalt = salts / sum; cSand = sand / sum; cShale = shale / sum;
             const u = smooth(-0.5, 0.5, nz.noise3D(x * facF + 7.3 * i, y * facF + 1.9 * i + 3, zz * facF + 4.1 * i) + 0.35 * nz.noise3D(x * facF * 3.1 + 2.2 * i, y * facF * 3.1 + 5.5, zz * facF * 3.1 + 1.1 * i)) * sum;
             const kind = u < lime ? Rock.LIMESTONE : u < lime + salts ? Rock.SALT : u < lime + salts + shale ? Rock.SHALE : Rock.SANDSTONE;
             score[kind] = 1;
@@ -438,11 +444,45 @@ export function classifyRocks({ mesh, z, ocean, frame, simMesh, seed, cfg, recCe
         let best = Rock.SLATE, bv = -1;
         for (let k = 1; k < ROCK_COUNT; k++) if (score[k] > bv) { bv = score[k]; best = k; }
         rock[c] = best; shares[best]++;
+        // ── the column's blend (for the building stone): what lies here within a valley's or a quarry's reach, as the record
+        // has it — the cover's beds by its make-up (every bed's kind is drawn from it: the bed at the surface is one of them),
+        // and, where the cover over the basement is thin (blendCoverKm), the basement's kinds by the record's shares (a belt's
+        // slate, gneiss and granite plutons; a shield's granite-gneiss and greenstone); young sediment and a lava cap hide
+        // what is under them ──
+        if (blendK) {
+            mix.fill(0);
+            if (best === Rock.ALLUVIUM) mix[Rock.ALLUVIUM] = 1;
+            else {
+                const cf = s > G.coverShowKm ? smooth(G.coverShowKm, G.blendCoverKm, s) : 0;
+                if (cf > 0) { mix[Rock.LIMESTONE] = cf * cLime; mix[Rock.SALT] = cf * cSalt; mix[Rock.SANDSTONE] = cf * cSand; mix[Rock.SHALE] = cf * cShale; }
+                if (cf < 1) {
+                    const bz = k => Math.max(0, at(FB[k])), sh = bz(B_SHIELD), gs = S.base[NB * w + B_SHIELD] > 0 ? S.green[w] : 0;
+                    const b = [bz(B_VOLC), bz(B_BASALT), bz(B_GRANITE), bz(B_SLATE), bz(B_GNEISS), sh * (1 - gs), sh * gs, bz(B_OPHIO) + 0.15 * at(F.suture)];
+                    let bs = 0;
+                    for (let k = 0; k < 8; k++) bs += b[k];
+                    if (bs > 1e-6) {
+                        const k0 = (1 - cf) / bs;
+                        mix[Rock.VOLCANIC] += k0 * b[0]; mix[Rock.BASALT] += k0 * b[1]; mix[Rock.GRANITE] += k0 * b[2]; mix[Rock.SLATE] += k0 * b[3];
+                        mix[Rock.GNEISS] += k0 * b[4]; mix[Rock.SHIELD] += k0 * b[5]; mix[Rock.GREENSTONE] += k0 * b[6]; mix[Rock.OPHIOLITE] += k0 * b[7];
+                    } else mix[best] += 1 - cf;
+                }
+                if (lava) { const cap = smooth(G.lavaShow[0], G.lavaShow[1], lava[c] / 255); for (let k = 0; k < ROCK_COUNT; k++) mix[k] *= 1 - cap; mix[Rock.BASALT] += cap; }
+            }
+            // (the three likeliest, their shares × 255 of all of them)
+            let tot = 0;
+            for (let k = 1; k < ROCK_COUNT; k++) tot += mix[k];
+            for (let j = 0; j < 3; j++) {
+                let bk = 0, bv = 0;
+                for (let k = 1; k < ROCK_COUNT; k++) if (mix[k] > bv) { bv = mix[k]; bk = k; }
+                if (!bk) break;
+                blendK[3 * c + j] = bk; blendW[3 * c + j] = Math.round(255 * bv / (tot || 1)); mix[bk] = 0;
+            }
+        }
         // (for the checks: what made young sediment win — a river's deposit, dunes, loess, the ice's moraines)
         if (best === Rock.ALLUVIUM) { const by = young === yA ? 0 : young === yE ? 1 : young === yL ? 2 : 3; youngBy[by]++; youngKind[c] = by + 1; }
     }
     // (a cell alone among others of one kind takes theirs — a speck on a map is noise, at any detail)
     for (let pass = 0; pass < G.despeckle; pass++) despeckle(mesh, rock, ocean, shares);
     if (land) { for (let k = 0; k < ROCK_COUNT; k++) shares[k] /= land; for (let k = 0; k < 4; k++) youngBy[k] /= land; }
-    return { rock, rec, shares, youngBy, youngKind, colS, colT, colArch };
+    return { rock, rec, shares, youngBy, youngKind, colS, colT, colArch, blendK, blendW };
 }
