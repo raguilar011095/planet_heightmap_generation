@@ -145,7 +145,7 @@ place the one rock that won its cell. Now (geology-config `deposits.buildingSton
 - **Each stone its own quarry districts** (they all read granite's before); **fieldstone** where the ice crossed (poor).
 - **Clay from almost every ground** by how good a brick earth it is (`clayOf`, `clayEnough`): river silt, loess, till,
   shale, a little in most soils (a little more in the wet tropics' red earth), none in dune sand — the young sediment's
-  kinds handed over from rocks.js (`youngKind`). Nothing under today's ice.
+  kinds handed over from rocks.js (`youngKind`); the soils of basalt, andesite and tuff, which weather fast to clay.
 - **The Ages map**: clay is `common` (ages.js) — at an equal grade a stone shows instead; the readout lists everything.
 
 Result: mean 2.8–2.9 materials a place (poor or better), 1.2–1.5 moderate or better; 0.6–2 % with no stone; a second

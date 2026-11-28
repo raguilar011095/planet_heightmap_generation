@@ -64,7 +64,8 @@ export const AGES = [
         { id: 'amethyst', name: 'Amethyst', rgb: [160, 90, 210], from: [['amethyst', 1]] },
         { id: 'jade', name: 'Jade', rgb: [150, 196, 140], from: [['jade', 1]] },
         { id: 'garnet', name: 'Garnet', rgb: [128, 28, 36], from: [['garnet', 1], ['gemPlacer', 0.5]] }] },
-    { id: 'building', name: 'Building stone', words: 'the stone within a cart\'s haul — limestone (and lime for mortar), sandstone, granite and gneiss, basalt and tuff, marble, slate; most places have several — and clay for brick, adobe and cob almost everywhere', resources: [
+    // (secondFrom: its map stripes a second material at poor or better — most places have several)
+    { id: 'building', name: 'Building stone', secondFrom: 'poor', words: 'the stone within a cart\'s haul — limestone (and lime for mortar), sandstone, granite and gneiss, basalt and tuff, marble, slate; most places have several — and clay for brick, adobe and cob almost everywhere', resources: [
         { id: 'limestone', name: 'Limestone', rgb: [130, 170, 220], from: [['stoneLimestone', 1]] },
         { id: 'sandstone', name: 'Sandstone', rgb: [222, 182, 112], from: [['stoneSandstone', 1]] },
         { id: 'granite', name: 'Granite and gneiss', rgb: [214, 120, 120], from: [['stoneGranite', 1]] },

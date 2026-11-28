@@ -108,7 +108,7 @@ On a detailed moment, Geology shows what the history left in the rock.
   quarry districts, and the ice left fieldstone (granite and gneiss boulders) on the plains it crossed. Clay for brick,
   adobe and cob is almost everywhere: richest on river plains, loess and shale, none in dune sand. On the map each place
   shows its richest, with stripes for a second at moderate or better; clay, being everywhere, gives way to a stone of the
-  same grade (the readout lists everything there). Nothing can be quarried under today's ice sheets.
+  same grade (the readout lists everything there).
 - **Districts**: hover a deposit for its district's story, read off the history (*"quartz veins deep in a collision belt
   last active 320 Myr ago"*), and its rank on the world. The readout gives each landmass's share of every resource.
 

@@ -679,9 +679,9 @@ export function depositFields({ mesh, z, ocean, frame, simMesh, seed, rock, rec,
         // with fieldstone. × each stone's own quarry districts, where a formation is at its best (Carrara, Portland, Aswan).
         // Clay for brick, adobe and cob nearly everywhere: richest on the rivers' plains, loess and the shale vales
         // (Mesopotamia, the Netherlands, the Ganges, the Oxford Clay); a little in most soils, a little more in the deep red
-        // earth of the warm wet belts; none in dune sand, nor anything under the ice ──
+        // earth of the warm wet belts; none in dune sand ──
         const BS = BSc, hills = smooth(BS.hillsRough[0], BS.hillsRough[1], coarse.atCorners(rough, ci, cw) || 0);
-        if (!(ice && ice[c])) {
+        {
             const deepRed = clim ? Math.max(clim.baux[c], clim.ironLat[c]) / 255 : 0;
             reach = BS.formationReach * hills;
             sharesAt(reach > 0);
@@ -704,9 +704,9 @@ export function depositFields({ mesh, z, ocean, frame, simMesh, seed, rock, rec,
             let all = 0;
             for (let s = 0; s < NS; s++) all += near[s];
             const per = all > 1 ? 1 / all : 1, CO = BS.clayOf;
-            const rest = near[S_SAND] + near[S_LIME] + near[S_VOLC] + near[S_GRANITE] + near[S_GNEISS] + near[S_SHIELD] + near[S_GREEN] + near[S_OPHIO];
-            const rockAll = rest + near[S_SHALE] + near[S_SLATE] + near[S_BASALT], soilK = (glac ? BS.clayScoured : 1) * (clim ? 1 - 0.5 * clim.arid[c] / 255 : 1);
-            let soil = CO.shale * near[S_SHALE] + CO.slate * near[S_SLATE] + CO.basalt * near[S_BASALT] + CO.other * rest;
+            const rest = near[S_SAND] + near[S_LIME] + near[S_GRANITE] + near[S_GNEISS] + near[S_SHIELD] + near[S_GREEN] + near[S_OPHIO];
+            const rockAll = rest + near[S_SHALE] + near[S_SLATE] + near[S_BASALT] + near[S_VOLC], soilK = (glac ? BS.clayScoured : 1) * (clim ? 1 - 0.5 * clim.arid[c] / 255 : 1);
+            let soil = CO.shale * near[S_SHALE] + CO.slate * near[S_SLATE] + CO.basalt * near[S_BASALT] + CO.volcanic * near[S_VOLC] + CO.other * rest;
             soil = (soil + (rockAll - soil) * CO.deepRed * deepRed) * soilK;
             const earth = per * (CO.river * near[S_RIVER] + CO.loess * near[S_LOESS] + CO.till * near[S_TILL] + CO.dune * near[S_DUNE] + soil);
             write(c, D.clay, (1 - Math.exp(-earth / BS.clayEnough)) * (BS.clayHills + (1 - BS.clayHills) * (1 - hills)));

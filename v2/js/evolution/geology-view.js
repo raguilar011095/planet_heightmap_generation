@@ -297,6 +297,8 @@ function ageGrid(fin, ageId, pick) {
     if (pick === DEP_ALL) {
         g.k = new Int16Array(size).fill(-1); g.v2 = new Float32Array(size); g.k2 = new Int16Array(size).fill(-1);
         const scarce = A.shares.map((s, i) => (A.age.resources[i].common ? Infinity : s[1] + s[2])), grade = x => (x >= p2 ? 3 : x >= p1 ? 2 : x >= p0 ? 1 : 0);
+        // (the second: at moderate or better — or, for an age whose resources are everywhere (building stone), poor too)
+        const second = A.age.secondFrom === 'poor' ? p0 : p1;
         for (let j = 0; j < Dp.cells.length; j++) {
             // (the winner: the higher grade, a tie to the scarcer; the second: the richest other at moderate or better)
             let b = -1, bg = 0, bv = 0, s = -1, sv = 0;
@@ -304,7 +306,7 @@ function ageGrid(fin, ageId, pick) {
                 const x = f[j], gr = grade(x);
                 if (gr > bg || (gr === bg && gr > 0 && scarce[i] < scarce[b])) { b = i; bg = gr; bv = x; }
             });
-            A.fields.forEach((f, i) => { if (i !== b && f[j] >= p1 && f[j] > sv) { s = i; sv = f[j]; } });
+            A.fields.forEach((f, i) => { if (i !== b && f[j] >= second && f[j] > sv) { s = i; sv = f[j]; } });
             const c = Dp.cells[j];
             if (b >= 0) { g.v[c] = bv; g.k[c] = b; }
             if (s >= 0 && s !== b) { g.v2[c] = sv; g.k2[c] = s; }
@@ -347,14 +349,15 @@ function ageAt(g, res, la, lo, out) {
 }
 function agesColor(fin, W, ageId, pick) {
     const H = W >> 1, g = ageGrid(fin, ageId, pick), res = ageOf(ageId).resources, wash = {};
-    const at = { v: 0, k: -1, rgb: [0, 0, 0], v2: 0, k2: -1, rgb2: [0, 0, 0] }, [p0, p1] = GEOLOGY.deposits.grades;
+    const at = { v: 0, k: -1, rgb: [0, 0, 0], v2: 0, k2: -1, rgb2: [0, 0, 0] }, [p0, p1] = GEOLOGY.deposits.grades, second = ageOf(ageId).secondFrom === 'poor' ? p0 : p1;
     return (out, o, x, y, wet, kk, k3, v, lake) => {
         washGround(out, o, wet, kk, lake);
         if (wet && !g.offshore) return;
         ageAt(g, res, 90 - (y + 0.5) / H * 180, (x + 0.5) / W * 360 - 180, at);
         if (at.v < p0 || at.k < 0) return;
-        // (a second resource at moderate or better: thin diagonal stripes of its colour across the first)
-        const stripe = at.v2 >= p1 && ((x + y) & 7) < 2;
+        // (a second resource at moderate or better — or poor, for building stone: thin diagonal stripes of its colour across
+        // the first, inked by its grade; a poor one's half as wide, so the map keeps its colours)
+        const stripe = at.v2 >= second && ((x + y) & 7) < (at.v2 >= p1 ? 2 : 1);
         inkWash(out, o, stripe ? at.rgb2 : at.rgb, stripe ? at.v2 : at.v, wet, kk, wash);
     };
 }
@@ -407,7 +410,7 @@ function agesLegendHTML(fin, ageId, pick) {
     const chip = (id, rgb, label, share, on) => `<span data-age-res="${id}" class="${on ? 'on' : ''}" role="button" tabindex="0"><i style="background:${css(inkRgb(rgb, 1))}"></i>${label} <em>${pct(share)}%</em></span>`;
     const rows = A.age.resources.map((r, i) => chip(r.id, r.rgb, r.name, A.shares[i][1] + A.shares[i][2], pick === r.id));
     if (A.potential) rows.push(chip('potential', A.age.potential.rgb, `${A.age.potential.name} potential`, A.potentialShares[1] + A.potentialShares[2], pick === 'potential'));
-    const what = pick === DEP_ALL ? 'each place its richest; stripes: a second at moderate or better' : pick === 'potential' ? A.age.potential.words : 'faint where poor, solid where moderate, full where rich';
+    const what = pick === DEP_ALL ? `each place its richest; stripes: a second${A.age.secondFrom === 'poor' ? ', faint where poor' : ' at moderate or better'}` : pick === 'potential' ? A.age.potential.words : 'faint where poor, solid where moderate, full where rich';
     return `<div class="evo-legend-head">${A.age.name} — ${A.age.words}</div><div class="evo-koppen evo-age-chips">${rows.join('')}</div>` +
         `<div class="evo-legend-note">% of the land moderate or rich · ${what}. Tap one to see it alone${pick !== DEP_ALL ? ', again for all' : ''}</div>`;
 }
