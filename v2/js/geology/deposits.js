@@ -94,7 +94,7 @@ export const DEPOSITS = [
     { id: 'stoneGranite', name: 'Granite and gneiss', yields: 'granite, gneiss', group: 'building', rgb: [214, 120, 120], words: 'the roots of mountain belts and the shields, bared — and the boulders the ice left on the plains it crossed' },
     { id: 'stoneMarble', name: 'Marble', yields: 'marble', group: 'building', rgb: [240, 238, 230], words: 'limestone baked in a mountain belt' },
     { id: 'stoneSlate', name: 'Slate', yields: 'slate for roofs and floors', group: 'building', rgb: [96, 106, 128], words: 'mud squeezed in a mountain belt' },
-    { id: 'clay', name: 'Clay', yields: 'clay for brick, adobe, cob and pottery', group: 'building', rgb: [190, 100, 70], words: 'almost everywhere — richest on the plains of rivers and deltas, loess and shale, and in the deep red earth of the warm wet belts; none in dune sand' },
+    { id: 'clay', name: 'Clay', yields: 'clay for brick, adobe, cob and pottery', group: 'building', rgb: [190, 100, 70], words: 'almost everywhere — richest on the plains of rivers and deltas, on loess and in the shale vales; none in dune sand' },
     // ── D4 (plans/V2_DEPOSITS_LOOK_PLAN.md: iron in most mountain belts, each its kind; stone wherever there is rock) — kept
     // after every older kind, so a planet file's older rows read on (save/migrations.js) ──
     { id: 'ironVein', name: 'Iron veins and replacements', yields: 'iron (hematite, siderite, magnetite)', group: 'metal', rgb: [186, 70, 50], words: 'a mountain belt\'s hot fluids through its limestone and slate — the Erzberg, Bilbao, Elba: most belts some' },
@@ -638,8 +638,8 @@ export function depositFields({ mesh, z, ocean, frame, simMesh, seed, rock, rec,
         // tropical weathering under metres of red earth; the glaciers' scour left it bare, and strewed the plains they crossed
         // with fieldstone. × each stone's own quarry districts, where a formation is at its best (Carrara, Portland, Aswan).
         // Clay for brick, adobe and cob nearly everywhere: richest on the rivers' plains, loess and the shale vales
-        // (Mesopotamia, the Netherlands, the Ganges, the Oxford Clay), and in the deep red earth of the warm wet belts; a
-        // little in most soils; none in dune sand, nor anything under the ice ──
+        // (Mesopotamia, the Netherlands, the Ganges, the Oxford Clay); a little in most soils, a little more in the deep red
+        // earth of the warm wet belts; none in dune sand, nor anything under the ice ──
         const BS = BSc, hills = smooth(BS.hillsRough[0], BS.hillsRough[1], coarse.atCorners(rough, ci, cw) || 0);
         const deepRed = clim ? Math.max(clim.baux[c], clim.ironLat[c]) / 255 : 0, open = ice && ice[c] ? 0 : 1;
         // (a rock within reach: its own share around, and the formations hill country's valleys bare)

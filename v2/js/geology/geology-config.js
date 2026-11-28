@@ -136,8 +136,8 @@ export const GEOLOGY = {
             gain: 1,                // the richness × this
             // clay for brick, adobe, cob and rammed earth — the commonest building material: how good a brick earth each
             // ground gives (river and delta silt the best; loess the brickearth; the ice's boulder clay; weathered shale and
-            // slate; the deep red earth of the warm wet belts; a little in most soils; dune sand none)
-            clayOf: { river: 1, loess: 0.9, till: 0.5, dune: 0.03, shale: 0.8, slate: 0.25, basalt: 0.3, other: 0.12, deepRed: 0.5 },
+            // slate; a little in most soils, a little more in the deep red earth of the warm wet belts; dune sand none)
+            clayOf: { river: 1, loess: 0.9, till: 0.5, dune: 0.03, shale: 0.8, slate: 0.25, basalt: 0.2, other: 0.12, deepRed: 0.1 },
             clayEnough: 0.5,        // …its richness rising with the brick earth around as stone's does with its share (slower:
                                     // a brick pit wants a good bed, not a trace)
             clayHills: 0.6,         // clay in hill country this much of a plain's (soils thin on the slopes)
