@@ -91,10 +91,10 @@ export const DEPOSITS = [
     // ── her building stone (limestone, sandstone, granite, marble, clay — and slate): the rocks, where they make the ground ──
     { id: 'stoneLimestone', name: 'Limestone', yields: 'limestone, lime for mortar', group: 'building', rgb: [130, 170, 220], words: 'the platforms of old warm seas' },
     { id: 'stoneSandstone', name: 'Sandstone', yields: 'sandstone', group: 'building', rgb: [222, 182, 112], words: 'the sand of basins, laid by rivers and seas' },
-    { id: 'stoneGranite', name: 'Granite and gneiss', yields: 'granite, gneiss', group: 'building', rgb: [214, 120, 120], words: 'the roots of mountain belts and the shields, bared' },
+    { id: 'stoneGranite', name: 'Granite and gneiss', yields: 'granite, gneiss', group: 'building', rgb: [214, 120, 120], words: 'the roots of mountain belts and the shields, bared — and the boulders the ice left on the plains it crossed' },
     { id: 'stoneMarble', name: 'Marble', yields: 'marble', group: 'building', rgb: [240, 238, 230], words: 'limestone baked in a mountain belt' },
     { id: 'stoneSlate', name: 'Slate', yields: 'slate for roofs and floors', group: 'building', rgb: [96, 106, 128], words: 'mud squeezed in a mountain belt' },
-    { id: 'clay', name: 'Clay', yields: 'clay for brick and pottery', group: 'building', rgb: [190, 100, 70], words: 'the plains of rivers and deltas, and shale — brick where stone is scarce' },
+    { id: 'clay', name: 'Clay', yields: 'clay for brick, adobe, cob and pottery', group: 'building', rgb: [190, 100, 70], words: 'almost everywhere — richest on the plains of rivers and deltas, loess and shale, and in the deep red earth of the warm wet belts; none in dune sand' },
     // ── D4 (plans/V2_DEPOSITS_LOOK_PLAN.md: iron in most mountain belts, each its kind; stone wherever there is rock) — kept
     // after every older kind, so a planet file's older rows read on (save/migrations.js) ──
     { id: 'ironVein', name: 'Iron veins and replacements', yields: 'iron (hematite, siderite, magnetite)', group: 'metal', rgb: [186, 70, 50], words: 'a mountain belt\'s hot fluids through its limestone and slate — the Erzberg, Bilbao, Elba: most belts some' },
@@ -160,6 +160,16 @@ const FE_HOST = new Float32Array(16).fill(0.4);
 FE_HOST[Rock.BASALT] = 1; FE_HOST[Rock.GREENSTONE] = 1; FE_HOST[Rock.OPHIOLITE] = 1; FE_HOST[Rock.SHIELD] = 0.7; FE_HOST[Rock.VOLCANIC] = 0.7;
 FE_HOST[Rock.GNEISS] = 0.5; FE_HOST[Rock.GRANITE] = 0.45; FE_HOST[Rock.SLATE] = 0.5; FE_HOST[Rock.SHALE] = 0.4; FE_HOST[Rock.SANDSTONE] = 0.2;
 FE_HOST[Rock.LIMESTONE] = 0.2; FE_HOST[Rock.SALT] = 0; FE_HOST[Rock.ALLUVIUM] = 0.1;
+// (the building stone's ground: the rocks it is cut from and the young sediment clay is dug from, each a slot)
+const STONE_SLOTS = ['sandstone', 'shale', 'limestone', 'basalt', 'volcanic', 'granite', 'slate', 'gneiss', 'shield', 'greenstone', 'ophiolite',
+    'river', 'dune', 'loess', 'till'];
+const [S_SAND, S_SHALE, S_LIME, S_BASALT, S_VOLC, S_GRANITE, S_SLATE, S_GNEISS, S_SHIELD, S_GREEN, S_OPHIO, S_RIVER, S_DUNE, S_LOESS, S_TILL] = STONE_SLOTS.keys();
+const ROCK_SLOT = new Int8Array(16).fill(-1);
+ROCK_SLOT[Rock.SANDSTONE] = S_SAND; ROCK_SLOT[Rock.SHALE] = S_SHALE; ROCK_SLOT[Rock.LIMESTONE] = S_LIME; ROCK_SLOT[Rock.BASALT] = S_BASALT;
+ROCK_SLOT[Rock.VOLCANIC] = S_VOLC; ROCK_SLOT[Rock.GRANITE] = S_GRANITE; ROCK_SLOT[Rock.SLATE] = S_SLATE; ROCK_SLOT[Rock.GNEISS] = S_GNEISS;
+ROCK_SLOT[Rock.SHIELD] = S_SHIELD; ROCK_SLOT[Rock.GREENSTONE] = S_GREEN; ROCK_SLOT[Rock.OPHIOLITE] = S_OPHIO;
+// (young sediment by rocks.js youngKind: 1 a river's, 2 dunes, 3 loess, 4 the ice's moraines and outwash)
+const YOUNG_SLOT = Int8Array.of(S_RIVER, S_RIVER, S_DUNE, S_LOESS, S_TILL);
 const WOOD = { [Biome.RAINFOREST]: 1, [Biome.EVERGREEN]: 0.9, [Biome.DECIDUOUS]: 1, [Biome.CONIFER]: 0.95, [Biome.BOREAL]: 0.8, [Biome.DRY_FOREST]: 0.7,
     [Biome.WOODLAND]: 0.6, [Biome.MEDITERRANEAN]: 0.45, [Biome.SAVANNA]: 0.35, [Biome.GRASSLAND]: 0.12, [Biome.STEPPE]: 0.08, [Biome.TUNDRA]: 0.05, [Biome.SEMI_DESERT]: 0.04 };
 
@@ -354,14 +364,15 @@ export function districtSystems(G = GEOLOGY) {
  * @param {Object} o  { mesh, z, ocean, frame, simMesh, seed, rock (rocks.js, per cell), rec (each cell's record cell),
  *   on ({grid, lat, lon}), local: { glaciated (0/1), till (0…255), lake (Water kinds), q (m³/s), recv, order (the
  *   rivers' receivers and their order, upstream last), biome (per cell, Biome in its low five bits), clim ({baux, ni, ironLat, evap, peat,
- *   semi}: the climate's tests, 0…255 per cell), ice (under ice now, 0/1) } }
+ *   semi}: the climate's tests, 0…255 per cell), ice (under ice now, 0/1), youngKind (rocks.js: where young sediment won,
+ *   which — 1 a river's, 2 dunes, 3 loess, 4 the ice's; the building clay's brick earths) } }
  * @returns {{step: number, w: number, h: number, cells: Int32Array, data: Uint8Array, rows: number, shares: Float32Array,
  *   metalShares: Float32Array}} data: rows × K bytes (row-major, K = cells.length), richness × 255 — the systems
  *   (DEPOSITS), then the metals (METALS); shares, metalShares: the land's share poor / moderate / rich of each
  */
 export function depositFields({ mesh, z, ocean, frame, simMesh, seed, rock, rec, on, local = {} }, G = GEOLOGY) {
     const n = mesh.numCells, { xyz } = mesh, Dp = G.deposits, { lat, lon } = on;
-    const { glaciated = null, till = null, lake = null, q = null, recv = null, order = null, biome = null, clim = null, ice = null, colS = null, colT = null, colArch = null } = local;
+    const { glaciated = null, till = null, lake = null, q = null, recv = null, order = null, biome = null, clim = null, ice = null, colS = null, colT = null, colArch = null, youngKind = null } = local;
     const P = simDeposits(frame, simMesh, seed, G);
     // (the shelf: sea over continental crust, shallow — oil and gas only)
     const shelf = c => ocean[c] && z[c] > Dp.shelfKm && frame.owner[rec[c]] >= 0 && frame.type[rec[c]] !== CrustType.OCEAN;
@@ -418,6 +429,46 @@ export function depositFields({ mesh, z, ocean, frame, simMesh, seed, rock, rec,
     const rs = new Float32Array(ROCK_COUNT * K), cnt = new Float32Array(K);
     for (let c = 0; c < n; c++) if (!ocean[c] && cellG[c] >= 0) { rs[cellG[c] * ROCK_COUNT + rock[c]]++; cnt[cellG[c]]++; }
     for (let j = 0; j < K; j++) if (cnt[j]) for (let r = 0; r < ROCK_COUNT; r++) rs[j * ROCK_COUNT + r] /= cnt[j];
+    // (the building stone's ground: each rock's share — and each kind of young sediment's — within a haul (blurred over
+    // haulKm: the coarse grid's half-degree cells, read between, are about a haul across already) and over the district's
+    // formations (over formationKm): in km, so the same at every detail. Kept interleaved, a grid cell's shares side by side,
+    // with which grid cells have land within reach)
+    const BSc = Dp.buildingStone, NS = STONE_SLOTS.length, NEAR = new Float32Array(NS * coarse.size), FORM = new Float32Array(NS * coarse.size);
+    const hasN = new Uint8Array(coarse.size), hasF = new Uint8Array(coarse.size);
+    {
+        const cc = new Float32Array(coarse.size), cS = STONE_SLOTS.map(() => new Float32Array(coarse.size));
+        for (let c = 0; c < n; c++) {
+            if (ocean[c]) continue;
+            const gc = coarse.index(lat[c], lon[c]), r = rock[c];
+            cc[gc]++;
+            // (young sediment by its kind — a river's where the rocks did not say: a delta built out, a speck turned)
+            const s = r === Rock.ALLUVIUM ? YOUNG_SLOT[youngKind ? youngKind[c] || 1 : 1] : ROCK_SLOT[r];
+            if (s >= 0) cS[s][gc]++;
+        }
+        for (let s = 0; s < NS; s++) for (let q = 0; q < coarse.size; q++) cS[s][q] = cc[q] ? cS[s][q] / cc[q] : NaN;
+        const keep = (fields, out, has) => fields.forEach((f, s) => { for (let q = 0; q < coarse.size; q++) if (f[q] === f[q]) { out[q * NS + s] = f[q]; has[q] = 1; } });
+        keep(coarse.blurMany(cS, BSc.haulKm), NEAR, hasN); keep(coarse.blurMany(cS, BSc.formationKm), FORM, hasF);
+    }
+    const nr = new Float64Array(NS), fm = new Float64Array(NS), clayYoung = [0, BSc.clayOf.river, BSc.clayOf.dune, BSc.clayOf.loess, BSc.clayOf.till];
+    // (each stone's quarry districts per grid cell — read at its first cell that needs them: they vary over a district's
+    // hundreds of km, not within a grid cell)
+    const STONE_ROW = new Int8Array(SYS).fill(-1);
+    DEPOSITS.forEach((d, k) => { if (d.group === 'building') STONE_ROW[k] = Math.max(-1, ...STONE_ROW) + 1; });
+    const quarryOf = new Float32Array((Math.max(...STONE_ROW) + 1) * K).fill(-1);
+    /** The shares at the cell in hand (its coarse corners ci, cw) — within a haul into nr, and the formations into fm if
+     *  asked — between the corners that have land within reach. */
+    const sharesAt = form => {
+        nr.fill(0); fm.fill(0);
+        let wn = 0, wf = 0;
+        for (let k = 0; k < 4; k++) {
+            const q = ci[k], w = cw[k], o = q * NS;
+            if (!(w > 0)) continue;
+            if (hasN[q]) { wn += w; for (let s = 0; s < NS; s++) nr[s] += w * NEAR[o + s]; }
+            if (form && hasF[q]) { wf += w; for (let s = 0; s < NS; s++) fm[s] += w * FORM[o + s]; }
+        }
+        if (wn > 0) for (let s = 0; s < NS; s++) nr[s] /= wn;
+        if (wf > 0) for (let s = 0; s < NS; s++) fm[s] /= wf;
+    };
     // (a system's richness here: its district's noise read only where it can be at all)
     let C = 0, X = 0, Y = 0, Z = 0, J = 0, J4 = 0;     // (J4: the grid cell's rock shares in rs)
     const ci = new Int32Array(4), cw = new Float64Array(4);
@@ -577,25 +628,61 @@ export function depositFields({ mesh, z, ocean, frame, simMesh, seed, rock, rec,
         // (the gem gravels' sources: rubies, sapphires and the rest where they lie bared)
         gemSrc[c] = bared * Math.max(gemFrom, 0.25 * garnet);
         // ── her building stone (D4, developer 2026-10-31: the rock under each place "feels slightly like a copout"; and "the
-        // goodness of the stone should have no impact on the color, but the quality of the area/ease of access should"): how
-        // much of the rock there is × how easily it is got at — hill country bares its bedrock (valley sides, scarps, crags),
-        // the plains bury it under river silt, loess and till, and deep tropical weathering under metres of red earth; the
-        // glaciers' scour left it bare — and a few quarry districts where a formation is at its best (Carrara, Portland,
-        // Aswan). Where stone is scarce, clay for brick: the rivers' plains and the shale lowlands (Mesopotamia, the
-        // Netherlands, the Ganges) ──
-        const BS = Dp.buildingStone, hills = smooth(BS.hillsRough[0], BS.hillsRough[1], coarse.atCorners(rough, ci, cw) || 0);
-        const deepRed = clim ? Math.max(clim.baux[c], clim.ironLat[c]) / 255 : 0;
-        const access = Math.min(1, (1 - young) * (BS.plainAccess + (1 - BS.plainAccess) * hills) * (1 - BS.weatheredLoss * deepRed * (1 - hills)) * (glac ? BS.scouredGain : 1));
-        const stoneHere = (1 - young) * (1 - rs[J4 + Rock.SHALE] - rs[J4 + Rock.SALT]);
-        const quarry = stoneHere > 0.05 && access > 0.05 ? 1 - BS.quarry + BS.quarry * shapes.at(D.stoneGranite) : 1 - BS.quarry;
-        const stone = v => Math.min(1, BS.gain * v * access * quarry);
-        write(c, D.stoneLimestone, stone(rs[J4 + Rock.LIMESTONE]));
-        write(c, D.stoneSandstone, stone(rs[J4 + Rock.SANDSTONE]));
-        write(c, D.stoneGranite, stone(rs[J4 + Rock.GRANITE] + rs[J4 + Rock.GNEISS] + rs[J4 + Rock.SHIELD] + rs[J4 + Rock.GREENSTONE]));
-        write(c, D.stoneVolcanic, stone(rs[J4 + Rock.BASALT] + rs[J4 + Rock.VOLCANIC] + rs[J4 + Rock.OPHIOLITE]));
-        write(c, D.stoneMarble, stone(mar * Math.min(1, 1.5 * (rs[J4 + Rock.GNEISS] + rs[J4 + Rock.SLATE]) + 0.3 * rs[J4 + Rock.LIMESTONE])));
-        write(c, D.stoneSlate, stone(rs[J4 + Rock.SLATE]));
-        write(c, D.clay, Math.min(1, (1.1 * young + 0.6 * rs[J4 + Rock.SHALE]) * (BS.clayHills + (1 - BS.clayHills) * (1 - hills))));
+        // goodness of the stone should have no impact on the color, but the quality of the area/ease of access should";
+        // 2026-11-28: "likely too exclusive … more of the common materials and more overlapping like in real life"). Each
+        // stone by how much of its rock lies within a haul — a cart's day: the rocks around, not only the one underfoot, so
+        // two kinds meet at every contact — and, in hill country, the district's other formations too: its valleys, scarps
+        // and crags cut down through the beds below and up into those above (on a flat plain only the top bed shows). A
+        // little good stone is enough — one quarry serves a town — so its richness rises fast with its share and then holds.
+        // × how easily it is got at: hill country bares its bedrock, the plains bury it under silt, loess and till, and deep
+        // tropical weathering under metres of red earth; the glaciers' scour left it bare, and strewed the plains they crossed
+        // with fieldstone. × each stone's own quarry districts, where a formation is at its best (Carrara, Portland, Aswan).
+        // Clay for brick, adobe and cob nearly everywhere: richest on the rivers' plains, loess and the shale vales
+        // (Mesopotamia, the Netherlands, the Ganges, the Oxford Clay), and in the deep red earth of the warm wet belts; a
+        // little in most soils; none in dune sand, nor anything under the ice ──
+        const BS = BSc, hills = smooth(BS.hillsRough[0], BS.hillsRough[1], coarse.atCorners(rough, ci, cw) || 0);
+        const deepRed = clim ? Math.max(clim.baux[c], clim.ironLat[c]) / 255 : 0, open = ice && ice[c] ? 0 : 1;
+        // (a rock within reach: its own share around, and the formations hill country's valleys bare)
+        const reach = BS.formationReach * hills;
+        sharesAt(reach > 0);
+        const within = s => nr[s] + (1 - nr[s]) * reach * fm[s];
+        const access = Math.min(1, (BS.plainAccess + (1 - BS.plainAccess) * hills) * (1 - BS.weatheredLoss * deepRed * (1 - hills)) * (glac ? BS.scouredGain : 1));
+        // (v: its rock's share within reach; good: how good a stone that rock makes here — marble's, how far its limestone was baked)
+        // (its quarry districts read only where even the best of them could raise the grid cell's richest)
+        const stone = (k, v, good = 1) => {
+            if (!(v * good > 0.005) || !open) return;
+            const most = Math.min(1, BS.gain * good * (1 - Math.exp(-Math.min(1, v) / BS.enough)) * access);
+            if (data[k * K + J] >= Math.round(255 * most)) return;
+            const j = STONE_ROW[k] * K + J;
+            if (quarryOf[j] < 0) quarryOf[j] = 1 - BS.quarry + BS.quarry * shapes.at(k);
+            write(c, k, most * quarryOf[j]);
+        };
+        const lime = within(S_LIME), slate = within(S_SLATE), gneiss = within(S_GNEISS);
+        stone(D.stoneLimestone, lime);
+        stone(D.stoneSandstone, within(S_SAND));
+        stone(D.stoneGranite, Math.min(1, within(S_GRANITE) + gneiss + within(S_SHIELD) + within(S_GREEN)));
+        // (the ice's fieldstone: boulders and cobbles on the ground it crossed — under the last ice age's sheets, and their
+        // moraines — serviceable, never a quarry's)
+        const iceGround = Math.max(glac, till ? smooth(30, 120, till[c]) : 0);
+        if (open && iceGround > 0) write(c, D.stoneGranite, BS.fieldstone * iceGround);
+        stone(D.stoneVolcanic, within(S_BASALT) + within(S_VOLC) + within(S_OPHIO));
+        stone(D.stoneMarble, Math.min(1, 1.5 * (gneiss + slate) + 0.3 * lime), mar);
+        stone(D.stoneSlate, slate);
+        if (open) {
+            // (each ground's brick earth by how good it is × its share around — the young sediment's kinds; the rocks' soils,
+            // redder and deeper in the warm wet belts, thinner in dry country and where the ice scoured them off)
+            // (and the ground underfoot at its own worth — clay is dug where it lies: a river's plain is a brick pit however
+            // narrow)
+            const CO = BS.clayOf, rest = nr[S_SAND] + nr[S_LIME] + nr[S_VOLC] + nr[S_GRANITE] + nr[S_GNEISS] + nr[S_SHIELD] + nr[S_GREEN] + nr[S_OPHIO];
+            const rockAll = rest + nr[S_SHALE] + nr[S_SLATE] + nr[S_BASALT], soilK = (glac ? BS.clayScoured : 1) * (clim ? 1 - 0.5 * clim.arid[c] / 255 : 1);
+            let soil = CO.shale * nr[S_SHALE] + CO.slate * nr[S_SLATE] + CO.basalt * nr[S_BASALT] + CO.other * rest;
+            soil = (soil + (rockAll - soil) * CO.deepRed * deepRed) * soilK;
+            const yk = rk === Rock.ALLUVIUM ? (youngKind ? youngKind[c] || 1 : 1) : 0;
+            const ownRock = rk === Rock.SHALE ? CO.shale : rk === Rock.SLATE ? CO.slate : rk === Rock.BASALT ? CO.basalt : CO.other;
+            const own = yk ? clayYoung[yk] : (ownRock + (1 - ownRock) * CO.deepRed * deepRed) * soilK;
+            const earth = Math.max(own, CO.river * nr[S_RIVER] + CO.loess * nr[S_LOESS] + CO.till * nr[S_TILL] + CO.dune * nr[S_DUNE] + soil);
+            write(c, D.clay, (1 - Math.exp(-earth / BS.clayEnough)) * (BS.clayHills + (1 - BS.clayHills) * (1 - hills)));
+        }
     }
     // ── placers: gold, tin and diamonds carried down the rivers from where they lie bared, fading with distance; laid
     // where a river runs gentle. Ice strips them (guideRules.iceStripsPlacers): poor under the old ice, moderate at its

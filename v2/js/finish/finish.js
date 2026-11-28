@@ -358,7 +358,7 @@ export async function finishPlanet({ frame, simMesh, seed, cells, pool = null, c
     if (geo) {
         onStage('deposits');
         const depIn = { mesh, z: C.z, ocean, frame, simMesh, seed, rock: Rk.rock, rec: Rk.rec, on: { grid, lat, lon },
-            local: { glaciated: I.ice, till: I.till, lake: Hy.lake, q: Hy.q, recv: Hy.recv, order: Hy.order, biome: cover, clim, ice, colS: Rk.colS, colT: Rk.colT, colArch: Rk.colArch } };
+            local: { glaciated: I.ice, till: I.till, lake: Hy.lake, q: Hy.q, recv: Hy.recv, order: Hy.order, biome: cover, clim, ice, colS: Rk.colS, colT: Rk.colT, colArch: Rk.colArch, youngKind: Rk.youngKind } };
         inspect?.('deposits', depIn);                                 // (the tools' look at the deposits' inputs: render-deposits.mjs)
         const Dp = depositFields(depIn);
         geology.deposits = Dp;

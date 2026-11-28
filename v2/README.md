@@ -408,7 +408,7 @@ js/geology/        the finish's geology (plans/V2_GEOLOGY_PLAN.md): geology-conf
                    cuts and young sediment — G2), deposits (~35 ore, fuel and mineral systems, from the record and the
                    finished climate and rivers, on a grid — G3, G4; by metal: METALS; plans/V2_DEPOSITS_LOOK_PLAN.md: coal,
                    ironstone and oil shale as beds cropping out where the surface cuts them, the weathering and wetland ones
-                   by the ground, oil on the structure's highs, iron in most belts, building stone where it is got at),
+                   by the ground, oil on the structure's highs, iron in most belts, building stone within a haul),
                    district-shapes (how each system's ground breaks into districts: clusters of clusters, drawn out along a
                    belt's or a shield's grain, gathered on lineaments, bent and lobed, each association its own provinces —
                    D0; district-thresholds: their thresholds for today's settings, made by calibrate-districts.mjs), ages (each technological age's
@@ -629,9 +629,13 @@ tools/             check scripts (+ lib/check-kit.mjs: shared frame helpers), tr
    with source rock having its oil window somewhere in it. The climate's crusts follow the ground (`deposits.ground`):
    laterite and bauxite on interfluves and plateau tops (iron laterite richest over iron-rich rock), peat and bog iron
    on wet floors, salt flats in pans. Iron also in most mountain belts (veins and replacements, an arc's
-   magnetite-apatite); building stone by how much of each rock there is × how easily it is got at — hill country bare,
-   plains under silt, loess and red earth, a few quarry districts — and clay for brick where stone is scarce
-   (`deposits.buildingStone`); richness 0…1 kept per grid
+   magnetite-apatite); building stone by how much of each rock lies within a haul (`haulKm`, on the coarse grid) and, in
+   hill country, the district's other formations its valleys bare (`formationKm`, `formationReach`) — a little good stone
+   enough (`enough`: richness rises fast with the share, then holds) — × how easily it is got at (hill country bare,
+   plains under silt, loess and red earth, ice-scoured ground bare) × each stone's own quarry districts; the ice's
+   fieldstone on the ground it crossed; clay for brick from every ground by how good a brick earth it is (`clayOf`: river
+   silt, loess, till, shale, the warm wet belts' red earth, a little in most soils, dune sand none — the young sediment's
+   kinds from rocks.js `youngKind`); nothing under today's ice (`deposits.buildingStone`); richness 0…1 kept per grid
    cell (0.25° at 2.5M cells, coarser below: never finer than the mesh) and banded poor · moderate · rich.
    `guideRules`: `coalByWetBelts` (the history's coal: tectonics config `geology.coalByWetBelts`) and
    `iceStripsPlacers` are wired. The ages (`geology/ages.js`, on the page): each age's resources from the kinds of deposit it

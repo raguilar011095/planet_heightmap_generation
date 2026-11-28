@@ -416,7 +416,7 @@ function agesLegendHTML(fin, ageId, pick) {
 // the district under the pointer and its story (no marks on the map — developer, 2026-10-22: "i dont really like the
 // labels") ──
 // (the ever-present kinds have no districts: wood, building stone)
-const NO_DISTRICTS = new Set(['wood', 'clay', 'stoneLimestone', 'stoneSandstone', 'stoneGranite', 'stoneMarble', 'stoneSlate']);
+const NO_DISTRICTS = new Set(['wood', 'clay', 'stoneLimestone', 'stoneSandstone', 'stoneGranite', 'stoneMarble', 'stoneSlate', 'stoneVolcanic']);
 const subjectCache = new WeakMap();
 /**
  * What a view shows, as subjects that have districts: each its id, name, colour, field (per kept grid cell, 0…1

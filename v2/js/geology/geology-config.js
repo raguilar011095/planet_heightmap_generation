@@ -112,15 +112,36 @@ export const GEOLOGY = {
             trapFloor: 0.35,        // oil off the structure's highs (anticlines, arches): this much of it (stratigraphic traps)
         },
         // (D4: building stone — how much of each rock there is × how easily it is got at; its kind is its colour, never its
-        // strength)
+        // strength. Owner, 2026-11-28: "likely too exclusive … there should likely be more of the common materials and more
+        // overlapping like in real life" — so: the rocks within a haul, the formations a hill country's valleys bare, a little
+        // good stone enough, each stone its own quarries, clay almost everywhere, the ice's fieldstone)
         buildingStone: {
             hillsRough: [0.03, 0.25],   // hill country: the land's spread of heights over ~50 km (km) from the first, full by the second
             plainAccess: 0.6,       // on a flat plain, this much of its stone is got at (fewer crags; its silt and loess apart)
             weatheredLoss: 0.6,     // deep tropical weathering hides up to this much more of a plain's stone
             scouredGain: 1.25,      // ground the glaciers scoured: its bedrock bare
-            quarry: 0.4,            // a formation at its best — the quarry districts (Carrara, Portland, Aswan): up to this much richer
+            haulKm: 30,             // stone is carted from quarries about this far (a cart's haul doubled stone's price every
+                                    // 15–20 km: the rocks within it are the place's — 15–40 km)
+            formationKm: 100,       // the formations of a district — the beds of the column, a belt's zones, a shield's domes
+                                    // and keels — the rocks over about this far…
+            formationReach: 0.5,    // …which hill country's valleys, scarps and crags bare within a haul: up to this much of
+                                    // them (none on a flat plain, where only the top bed shows)
+            enough: 0.2,            // a little good stone is enough: a rock on this share of the ground within reach gives
+                                    // ~63 % of its richness (one good quarry serves a town; 0.1–0.35)
+            quarry: 0.4,            // a formation at its best — each stone its own quarry districts (Carrara, Portland, Aswan):
+                                    // up to this much richer
+            fieldstone: 0.45,       // the ice's boulders and cobbles — granite and gneiss carried from the hard rock up-ice —
+                                    // on the ground it crossed (the Baltic's fieldstone churches, New England's walls): up to
+                                    // this richness (poor to just moderate: serviceable, never a quarry's)
             gain: 1,                // the richness × this
-            clayHills: 0.5,         // clay in hill country this much of a plain's (brick where stone is scarce)
+            // clay for brick, adobe, cob and rammed earth — the commonest building material: how good a brick earth each
+            // ground gives (river and delta silt the best; loess the brickearth; the ice's boulder clay; weathered shale and
+            // slate; the deep red earth of the warm wet belts; a little in most soils; dune sand none)
+            clayOf: { river: 1, loess: 0.9, till: 0.5, dune: 0.03, shale: 0.8, slate: 0.25, basalt: 0.3, other: 0.12, deepRed: 0.5 },
+            clayEnough: 0.5,        // …its richness rising with the brick earth around as stone's does with its share (slower:
+                                    // a brick pit wants a good bed, not a trace)
+            clayHills: 0.6,         // clay in hill country this much of a plain's (soils thin on the slopes)
+            clayScoured: 0.3,       // on rock the ice scoured bare, its soils this much of what they were
         },
         // (D1b: the weathering and wetland deposits follow the ground — a place's height over the land within ~40 km, km)
         ground: {
@@ -240,4 +261,5 @@ export const PRIORS = {
     domeKm: [60, 140],
     beltSpacingKm: [150, 300],
     lithology: { solubleHard: [0.2, 0.5], solubleRainMm: [[300, 800], [1000, 2000]] },
+    deposits: { buildingStone: { haulKm: [15, 40], formationKm: [60, 160], formationReach: [0.3, 0.7], enough: [0.1, 0.35], fieldstone: [0.3, 0.6] } },
 };
