@@ -139,8 +139,17 @@ material (mean 1.2 a place), clay under a third of it, 22 % no stone at all — 
 place the one rock that won its cell. Now (geology-config `deposits.buildingStone`, deposits.js):
 - **Within a haul**: each stone by its rock's share around (the coarse grid's half-degree cells, read between — about a
   cart's ~30 km) or underfoot (the grid cell's own, so outcrops keep their outlines), so two kinds meet at every contact.
-- **The formations below**: in hill country the valleys, scarps and crags bare the district's other formations (rocks over
-  `formationKm`, `formationReach` of them); on a flat plain only the top bed shows.
+- **The column below** (owner: "there is more variety on the ground than what we see at this grain … assuming some
+  percent blend of rocks in each region with history"): the Rocks map keeps one rock a cell, the winner; rocks.js now keeps
+  each cell's blend too (`blendK`, `blendW`: its three likeliest kinds) — the cover's beds by its make-up (each bed's kind is
+  drawn from it), and where the cover is thin (`blendCoverKm`) the basement's kinds by the record's shares. The stone mixes
+  the surface rock with it, as much of the column as the ground bares (`columnReach`: a flat plain's quarries the beds just
+  under them, hill country many). The Rocks map is unchanged (it also sets the relief and the soils). First tried as the
+  regional rocks over ~100 km (`formationKm`); the history's own blend replaced it.
+- **The ores, tried and left on the surface rock**: their host rock read half from the column moved Calder's (10M) ore
+  shares by a few % (garnet +26 % of its ground, gossan −13 %, lead-zinc in limestone's moderate ground halved by the
+  diluted host) — the record (setting, fertility, wear) decides an ore, its host only nudges a district's outline; and
+  an ore is a find, not ground everyone has. Not worth re-calibrating the districts for.
 - **A little good stone is enough** (`enough`): richness rises fast with the share, then holds — one quarry serves a town.
 - **Each stone its own quarry districts** (they all read granite's before); **fieldstone** where the ice crossed (poor).
 - **Clay from almost every ground** by how good a brick earth it is (`clayOf`, `clayEnough`): river silt, loess, till,

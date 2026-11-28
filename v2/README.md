@@ -405,7 +405,7 @@ js/tectonics/
 js/geology/        the finish's geology (plans/V2_GEOLOGY_PLAN.md): geology-config (its tunables, in km, with their ranges;
                    guideRules — where the science overrode Madeline James's guide, each switchable back), rocks (each
                    finished cell's kind of rock: the frame's rock column read where the terrain read it, with the finish's
-                   cuts and young sediment — G2), deposits (~35 ore, fuel and mineral systems, from the record and the
+                   cuts and young sediment — G2; and each cell's column blend, for the building stone), deposits (~35 ore, fuel and mineral systems, from the record and the
                    finished climate and rivers, on a grid — G3, G4; by metal: METALS; plans/V2_DEPOSITS_LOOK_PLAN.md: coal,
                    ironstone and oil shale as beds cropping out where the surface cuts them, the weathering and wetland ones
                    by the ground, oil on the structure's highs, iron in most belts, building stone within a haul),
@@ -629,8 +629,10 @@ tools/             check scripts (+ lib/check-kit.mjs: shared frame helpers), tr
    with source rock having its oil window somewhere in it. The climate's crusts follow the ground (`deposits.ground`):
    laterite and bauxite on interfluves and plateau tops (iron laterite richest over iron-rich rock), peat and bog iron
    on wet floors, salt flats in pans. Iron also in most mountain belts (veins and replacements, an arc's
-   magnetite-apatite); building stone by how much of each rock lies within a haul (the coarse grid's half-degree cells, read between) and, in
-   hill country, the district's other formations its valleys bare (`formationKm`, `formationReach`) — a little good stone
+   magnetite-apatite); building stone by how much of each rock lies within a haul (the coarse grid's half-degree cells, read
+   between) — the surface rock and the column's blend (rocks.js `blendK`/`blendW`: the cover's beds by its make-up, the
+   basement's kinds where the cover is thin, `blendCoverKm`), as much of the column as the ground bares (`columnReach`, by
+   how hilly) — a little good stone
    enough (`enough`: richness rises fast with the share, then holds) — × how easily it is got at (hill country bare,
    plains under silt, loess and red earth, ice-scoured ground bare) × each stone's own quarry districts; the ice's
    fieldstone on the ground it crossed; clay for brick from every ground by how good a brick earth it is (`clayOf`: river
