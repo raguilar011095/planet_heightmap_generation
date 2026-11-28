@@ -20,7 +20,7 @@ import { prepareSatellite, satelliteReady } from '../evolution/sat-style.js';
 import { cloudFields, cloudStorms } from './clouds.js';
 import { paintFinished, paintWindow, riverPaths, drawRivers, drawRiversWindow, riverAt, finishedAt, REGIME_STYLE, riverYearWords } from '../evolution/finish-view.js';
 import { DetailService, DetailTiles, TileLayers, SLOT } from '../evolution/detail-view.js';
-import { GEOLOGY_LAYERS, finishedGeologyColor, geologyLegendHTML, geologyLines, rockAt, rockLine, recAt, depositLines, ageLines, districtLines } from '../evolution/geology-view.js';
+import { GEOLOGY_LAYERS, finishedGeologyColor, geologyLegendHTML, geologyLines, rockAt, rockLine, recAt, blendLine, depositLines, ageLines, districtLines } from '../evolution/geology-view.js';
 import { FARMING_LAYERS, finishedFarmingColor, farmingLegendHTML, farmingLines, farmChipClicked, farmOptionsKey } from '../evolution/farming-view.js';
 import { initViewStrip, initProjectionPicker } from '../../../js/view-strip.js';
 import { LayerBar } from './layer-bar.js';
@@ -543,6 +543,9 @@ export class PlanetView {
             const rw = !at.ocean ? recAt(fin, p[0], p[1]) : -1, wr = rw >= 0 ? rw : rec;
             const rl = !at.ocean && story && wr >= 0 ? rockLine(rockAt(fin, p[0], p[1]), story, wr) : null;
             if (rl) lines.push(rl);
+            // (the rocks' blend around: the surface rock and the column under it, as the history laid them)
+            const bl = !at.ocean ? blendLine(fin, p[0], p[1]) : null;
+            if (bl) lines.push(bl);
             if (view.layer === 'geoDeposits') lines.push(...depositLines(fin, p[0], p[1], !!at.ocean, view.deposit));
             if (view.layer === 'geoAges') lines.push(...ageLines(fin, view.age, p[0], p[1], !!at.ocean));
             if ((view.layer === 'geoDeposits' || view.layer === 'geoAges') && !at.ocean && story) lines.push(...districtLines(fin, story, view.layer, view.deposit, view.age, view.ageRes, p[0], p[1]));

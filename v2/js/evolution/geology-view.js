@@ -639,6 +639,30 @@ export function rockLine(rock, f, w) {
     return `<span class="hi-label">Rock</span> ${name} · ${why}`;
 }
 
+/** The rocks' blend at a place [u, v] of a finished moment, for the readout — the three likeliest kinds of rock around
+ *  (~a deposits grid cell, 0.25°) as the history laid them: the surface rock and the column under it, the cover's beds
+ *  by its make-up and the basement's kinds where the cover is thin (geology/rocks.js, kept by geology/deposits.js) — or
+ *  null (the sea, or a moment detailed before the blend was kept). */
+const mixIndex = new WeakMap();
+export function blendLine(fin, u, v) {
+    const Dp = fin?.raster?.geology?.deposits;
+    if (!Dp?.mix) return null;
+    let idx = mixIndex.get(Dp);
+    if (!idx) {
+        idx = new Int32Array(Dp.w * Dp.h).fill(-1);
+        for (let j = 0, K = Dp.mix.length / 6; j < K; j++) idx[Dp.cells[j]] = j;
+        mixIndex.set(Dp, idx);
+    }
+    const x = Math.min(Dp.w - 1, Math.max(0, Math.floor(u * Dp.w))), y = Math.min(Dp.h - 1, Math.max(0, Math.floor(v * Dp.h))), j = idx[y * Dp.w + x];
+    if (j < 0) return null;
+    const parts = [];
+    for (let t = 0; t < 3; t++) {
+        const k = Dp.mix[6 * j + t], pc = Math.round(100 * Dp.mix[6 * j + 3 + t] / 255);
+        if (k && pc >= 3) parts.push(`${ROCK_INFO[k].name.toLowerCase()} ${pc}%`);
+    }
+    return parts.length ? `<span class="hi-label">Blend</span> ${parts.join(' · ')}` : null;
+}
+
 export function geologyLines(f, w) {
     if (f.owner[w] < 0 || f.type[w] === CrustType.OCEAN) return [];
     // (the belt itself is the Setting line above, settingOf in looks.js — only a prehistoric one is said here)

@@ -371,8 +371,9 @@ export function districtSystems(G = GEOLOGY) {
  *   which — 1 a river's, 2 dunes, 3 loess, 4 the ice's; the building clay's brick earths), blendK, blendW (rocks.js: the
  *   column's blend — the building stone's ground beyond the surface rock) } }
  * @returns {{step: number, w: number, h: number, cells: Int32Array, data: Uint8Array, rows: number, shares: Float32Array,
- *   metalShares: Float32Array}} data: rows × K bytes (row-major, K = cells.length), richness × 255 — the systems
- *   (DEPOSITS), then the metals (METALS); shares, metalShares: the land's share poor / moderate / rich of each
+ *   metalShares: Float32Array, mix: Uint8Array}} data: rows × K bytes (row-major, K = cells.length), richness × 255 — the
+ *   systems (DEPOSITS), then the metals (METALS); shares, metalShares: the land's share poor / moderate / rich of each; mix:
+ *   the rocks' blend of each grid cell with land (the first of `cells`) — three kinds (Rock), then their shares × 255
  */
 export function depositFields({ mesh, z, ocean, frame, simMesh, seed, rock, rec, on, local = {} }, G = GEOLOGY) {
     const n = mesh.numCells, { xyz } = mesh, Dp = G.deposits, { lat, lon } = on;
@@ -465,6 +466,23 @@ export function depositFields({ mesh, z, ocean, frame, simMesh, seed, rock, rec,
             for (let s = 0, o = q * NS; s < NS; s++) { NEAR[o + s] /= cc[q]; NEARB[o + s] /= cc[q]; }
         }
         for (let j = 0; j < K; j++) if (cnt[j]) for (let s = 0, o = j * NS; s < NS; s++) OWNB[o + s] /= cnt[j];
+    }
+    // (and each grid cell's blend as the Rocks readout tells it: its three likeliest kinds of rock, young sediment as one,
+    // and their shares of its ground × 255 — kinds first, then shares, six bytes a grid cell, for the first K of `cells`)
+    const mix = new Uint8Array(6 * K);
+    {
+        const mk = new Float64Array(ROCK_COUNT);
+        for (let j = 0; j < K; j++) {
+            if (!cnt[j]) continue;
+            mk.fill(0);
+            for (let s = 0, o = j * NS; s < NS; s++) mk[s < S_RIVER ? SLOT_ROCK[s] : Rock.ALLUVIUM] += OWNB[o + s];
+            for (let t = 0; t < 3; t++) {
+                let bk = 0, bv = 0.005;
+                for (let k = 1; k < ROCK_COUNT; k++) if (mk[k] > bv) { bv = mk[k]; bk = k; }
+                if (!bk) break;
+                mix[6 * j + t] = bk; mix[6 * j + 3 + t] = Math.round(255 * Math.min(1, bv)); mk[bk] = 0;
+            }
+        }
     }
     // (at the cell in hand: each slot's share as a haul reaches it — the surface rock's and the column's, each underfoot or
     // around, the larger — mixed by how much of the column the ground bares)
@@ -789,7 +807,7 @@ export function depositFields({ mesh, z, ocean, frame, simMesh, seed, rock, rec,
     // (each kept grid cell's land cells — 0 where filled in — so the page can weigh the land: the ages' shares)
     const land = new Uint16Array(cur.length);
     for (let j = 0; j < K; j++) land[j] = Math.min(65535, cnt[j]);
-    return { step, w: out.w, h: out.h, cells: Int32Array.from(cur), data: curData, rows: ROWS, land, shares, metalShares };
+    return { step, w: out.w, h: out.h, cells: Int32Array.from(cur), data: curData, rows: ROWS, land, shares, metalShares, mix };
 }
 
 /** The climate's tests for the deposits, from a cell's twelve months (°C, mm): bauxite (Price et al. 1997), nickel

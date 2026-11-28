@@ -87,7 +87,10 @@ On a detailed moment, Geology shows what the history left in the rock.
   rock on its ridges and soft rock in its valleys, a platform's folds, a shield's greenstone belts along its grain), with
   contacts that stay organic when zoomed in, and they shape the land: hard rock left standing, soft rock worn into vales,
   the bare deserts showing their bedrock from space. Hover a rock for how it came to be there: its mountain belt, the
-  shallow seas that laid it, its cover and how deep it is worn.
+  shallow seas that laid it, its cover and how deep it is worn — and its **blend**: the map shows one rock a place, but
+  the ground holds several, so the readout gives the three likeliest around (about 30 km) and their shares, the rock at
+  the surface and the column under it as the history laid it (a basin's limestone, shale and sandstone beds; a mountain
+  belt's slate, gneiss and granite plutons). The building stone is made from it.
 - **Deposits**: all the metals at once, coloured by family (iron and alloy metals, base metals, precious, salt: four
   hues, each family's metals named in the legend and the readout), or by metal (iron, copper, gold, silver, tin, lead
   and zinc, aluminium, nickel, platinum, diamonds, salt, each in its family's colour;
