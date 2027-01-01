@@ -7,11 +7,13 @@
 //  • Circumpolar channels. Where a whole latitude band is open sea (the Southern Ocean on Earth), the westerlies
 //    drive an eastward current round the planet, balanced by friction; the landmasses on either side then sit at
 //    different Ψ, which lets that current through.
-//  • Heat. Currents carry the surface temperature: warm water poleward along western edges, cold water equatorward
-//    along eastern ones (advective heating, from the currents and the sea temperature). Where the winds push
-//    surface water away (Ekman transport — along coasts with the coast on the left in the north, at the equator),
-//    cold water wells up from below. Both become a heat source / sink for the sea's mixed layer, which the
-//    temperature stage adds to its energy balance; the winds carry the result inland (a mild Europe, cool
+//  • The sea's surface layer. Its temperature is worked out month by month as what it departs by from the temperature the
+//    energy balance gives the sea (surfaceLayer): the Ekman drift and the top of the gyres carry warm and cold water
+//    along; where the winds draw the surface water away (along coasts, at the equator) colder water wells up, as cold as
+//    the thermocline there is shallow — and the same winds lift or press the thermocline; stronger winds evaporate more;
+//    low cloud shades cool seas under sinking air; the sea keeps its slow seasons beside a continent; and the air draws it
+//    all back to its latitude's temperature (OCEAN_AIR_SEA). The temperature stage takes the heat this moves into its
+//    energy balance and the sea's own warmth or cold on top of it, and the winds carry that inland (a mild Europe, cool
 //    California and Namib coasts).
 //  • Seasons (plans/V1_NEW_CLIMATE_PLAN.md, "Seasonal currents"). The model is linear in the wind stress, so it is solved
 //    for the year's mean stress and for its annual cycle (the first harmonic, two more solves), and each month's
@@ -38,8 +40,8 @@ const R_PLANET = 6.371e6;
 const RHO_AIR = 1.2, RHO_SEA = 1025, CP_SEA = 3990;
 const DRAG_COEFF = 1.3e-3;           // air–sea drag coefficient
 const DEG = Math.PI / 180;
-const CARRY_TRACE_KM = 1500;         // how far back a current's water keeps the temperature of where it came from …
-const CARRY_CALM_MS = 0.005;         // … faded where the surface current is below about this (m/s)
+const SEA_MAX_C = 42;                // °C: no month's sea is hotter — evaporation, growing ≈ 7 % a degree, holds it there (the
+                                     //   energy balance alone took the polar seas of a tipped-over planet past 100)
 const MOC_FROM_DEG = 40;             // the overturning's heat is released poleward of this latitude …
 const MOC_FULL_DEG = 55;             // … fully from here …
 const MOC_POLAR_DEG = 75;            // … in seas connected to the polar sea (poleward of this) …
@@ -51,10 +53,11 @@ const MOC_GATEWAY_KM = 300;          // … through gateways about this wide or 
                                      //   opening ≈ 750); narrower straits (Bering, 85 km) pass on less of it
 
 /**
- * stage(ctx, circulation, temperature) → { psi (G, Sv), u, v (G, surface current m/s, annual), qflux (G, W/m², annual:
- * advection + upwelling + overturning), carried (G, °C: the latitude-average sea temperature where each current's
- * water comes from, minus here), upwelling (G, m/day), monthly: { u, v, qflux, upwelling (12 × G, mid-month) }, channels,
- * ms }. Fields on the core grid; the annual ones are the months' means.
+ * stage(ctx, circulation, temperature) → fields on the core grid (G): psi (Sv), u, v (surface current, m/s), qflux (W/m²: the
+ * heat the sea's currents, upwelling and overturning bring its surface layer), upwelling (m/day), thermocline (m) — the
+ * year's means — and monthly (12 × G, mid-month): { u, v, qflux, upwelling, anom (°C: the sea over the energy balance's
+ * temperature), depth (the thermocline, m), base (that temperature), ease (W/m²/K, yearly: how the upwelling's cooling
+ * eases as the sea cools — the energy balance takes it with the heat) }, channels, ms.
  */
 /**
  * Heat of the overturning (W/m², G): per hemisphere without a circumpolar channel, the sea poleward of MOC_FROM_DEG
@@ -137,6 +140,7 @@ function overturningHeat(g, isSea, channels, pw) {
 }
 
 export function windDrivenOcean() {
+    let layerState = null;                  // the surface layer's state from the round before (a start close to the answer)
     return (ctx, circ, temperature) => {
         const t0 = performance.now();
         const P = { ...PARAMS };
@@ -158,11 +162,11 @@ export function windDrivenOcean() {
         for (let m = 0; m < 12; m++) {
             uM.set(co(circ.u.subarray(m * core.size, (m + 1) * core.size)));
             vM.set(co(circ.v.subarray(m * core.size, (m + 1) * core.size)));
-            tM.set(co(temperature.monthlySL.subarray(m * core.size, (m + 1) * core.size)));
+            tM.set(co(temperature.seaBase.subarray(m * core.size, (m + 1) * core.size)));
             for (let c = 0; c < G; c++) {
                 // bulk stress with the storms the monthly mean leaves out: the typical speed, not the mean vector's
                 const s = Math.sqrt(uM[c] * uM[c] + vM[c] * vM[c] + P.OCEAN_GUST_MS * P.OCEAN_GUST_MS), k = m * G + c;
-                txM[k] = RHO_AIR * DRAG_COEFF * s * uM[c]; tyM[k] = RHO_AIR * DRAG_COEFF * s * vM[c]; sstM[k] = Math.max(-1.8, tM[c]);
+                txM[k] = RHO_AIR * DRAG_COEFF * s * uM[c]; tyM[k] = RHO_AIR * DRAG_COEFF * s * vM[c]; sstM[k] = Math.max(-1.8, Math.min(SEA_MAX_C, tM[c]));
                 tx[c] += txM[k] / 12; ty[c] += tyM[k] / 12; sst[c] += sstM[k] / 12;
             }
         }
@@ -282,20 +286,14 @@ export function windDrivenOcean() {
             }
         }
 
-        // ── Heat: advection of the sea temperature by the currents, and upwelling ──
-        // Across latitudes, what a current carries is relative: flowing poleward it brings the warmer water of the
-        // latitudes it comes from, flowing equatorward the colder — so its heat is its north–south transport across
-        // the gradient of the latitude's average sea temperature (smoothed over ≈ ±6°), not the model's own local
-        // sea temperature (already evened out by the energy balance, which would carry almost nothing). East–west,
-        // the local sea temperature (the equatorial currents carry the cold east Pacific west).
+        /** The sea's mean temperature by latitude, smoothed over ≈ ±6° (rows without sea: the nearest row's poleward). */
         const rowsOf = (sstF) => {
-            const seaRow = new Float64Array(h), dTdy = new Float64Array(h);
+            const seaRow = new Float64Array(h);
             for (let j = 0; j < h; j++) { let s = 0, n = 0; for (let i = 0; i < w; i++) { const c = j * w + i; if (isSea[c]) { s += sstF[c]; n++; } } seaRow[j] = n ? s / n : NaN; }
             for (let j = 0; j < h; j++) if (!(seaRow[j] === seaRow[j])) { let jj = j; while (jj > 0 && !(seaRow[jj] === seaRow[jj])) jj--; seaRow[j] = seaRow[jj] === seaRow[jj] ? seaRow[jj] : 0; }
             const rowSm = new Float64Array(h), rSm = Math.max(1, Math.round(6 / g.step));
             for (let j = 0; j < h; j++) { let s = 0, n = 0; for (let d = -rSm; d <= rSm; d++) { const jj = j + d; if (jj >= 0 && jj < h) { s += seaRow[jj]; n++; } } rowSm[j] = s / n; }
-            for (let j = 0; j < h; j++) { const jn = Math.max(0, j - 1), js = Math.min(h - 1, j + 1); dTdy[j] = (rowSm[jn] - rowSm[js]) / ((js - jn) * dRad * R_PLANET); }
-            return { rowSm, dTdy };
+            return rowSm;
         };
         const fMin = 2 * OMEGA_ROT * Math.sin(5 * DEG);
         /** The Ekman transport of a stress (m²/s; zero on land) and its divergence (m/s: upwelling where positive). */
@@ -327,32 +325,11 @@ export function windDrivenOcean() {
             return { Mx, My, div };
         };
 
-        // ── Coastal upwelling, over a zone of fixed width ──
-        // At a coast, the Ekman transport straight offshore wells up within OCEAN_COAST_KM of it (the upwelling zone and
-        // its filaments) — spread over however many cells that is, so its strength does not depend on the grid (counted
-        // within the coastal cell alone, a 1° grid upwelled three times as hard as a 3° one). Each sea cell within the
-        // zone takes its nearest coastal cell's upwelling (a search over the sea, once).
-        const coastRings = Math.max(1, Math.round(P.OCEAN_COAST_KM * 1000 / (dRad * R_PLANET)));
-        const coastOf = new Int32Array(G).fill(-1);
-        {
-            let front = [];
-            for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-                const c = j * w + i;
-                if (!isSea[c]) continue;
-                const ce = j * w + (i + 1) % w, cw = j * w + (i - 1 + w) % w;
-                if (!isSea[ce] || !isSea[cw] || (j > 0 && !isSea[c - w]) || (j < h - 1 && !isSea[c + w])) { coastOf[c] = c; front.push(c); }
-            }
-            for (let ring = 1; ring < coastRings && front.length; ring++) {
-                const next = [];
-                for (const c of front) {
-                    const j = Math.floor(c / w), i = c - j * w;
-                    for (const q of [j * w + (i + 1) % w, j * w + (i - 1 + w) % w, j > 0 ? c - w : -1, j < h - 1 ? c + w : -1]) {
-                        if (q < 0 || !isSea[q] || coastOf[q] >= 0) continue;
-                        coastOf[q] = coastOf[c]; next.push(q);
-                    }
-                }
-                front = next;
-            }
+        // ── The coastal cells: where the Ekman drift straight offshore draws water up from below ──
+        const isCoast = new Uint8Array(G);
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+            const c = j * w + i;
+            if (isSea[c] && (!isSea[j * w + (i + 1) % w] || !isSea[j * w + (i - 1 + w) % w] || (j > 0 && !isSea[c - w]) || (j < h - 1 && !isSea[c + w]))) isCoast[c] = 1;
         }
 
         // A coast drives upwelling only if there is enough of it: round a small island the water pushed offshore on one
@@ -373,7 +350,7 @@ export function windDrivenOcean() {
             }
             for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
                 const c = j * w + i;
-                if (coastOf[c] !== c) continue;
+                if (!isCoast[c]) continue;
                 let s = 0, n = 0;
                 for (let d = -ry; d <= ry; d++) { const jj = j + d; if (jj >= 0 && jj < h) { s += tmp[jj * w + i]; n++; } }
                 const x = Math.min(1, (s / n) / P.OCEAN_COAST_LAND_SHARE);
@@ -393,7 +370,7 @@ export function windDrivenOcean() {
         //  • away from it, set by the gyres' Ekman pumping from the basin's eastern shore, where it is shallowest
         //    (OCEAN_THERMO_EAST_M): deep under the subtropical highs, shallow under the subpolar lows (Sverdrup:
         //    h² = h_E² + (2f²/βg′)∫(−w_E)dx).
-        const thermoD = new Float64Array(G).fill(P.OCEAN_THERMO_EAST_M), upDT = new Float64Array(G);
+        const thermoD = new Float64Array(G).fill(P.OCEAN_THERMO_EAST_M);
         {
             const ek = ekmanOf(tx, ty), hE2 = P.OCEAN_THERMO_EAST_M ** 2, h02 = P.OCEAN_THERMO_EQ_M ** 2, H_MIN = 20, H_MAX = 400;
             // (the waveguide's mean east–west stress, per longitude: weighted e^{−(lat/OCEAN_EQ_DEG)²}, over the sea)
@@ -442,108 +419,134 @@ export function windDrivenOcean() {
                 }
                 flush();
             }
-            for (let c = 0; c < G; c++) upDT[c] = P.OCEAN_UPWELL_DT * Math.exp(-Math.max(0, thermoD[c] - P.OCEAN_THERMO_EAST_M) / P.OCEAN_THERMO_SCALE_M);
         }
 
-        /** One period's heat (W/m²) from its stress, currents and sea temperature: advection, upwelling (and m/s of it). */
-        const heatOf = (sx, sy, Uc, Vc, sstF) => {
-            const { dTdy } = rowsOf(sstF);
-            const qAdv = new Float64Array(G), qUp = new Float64Array(G), wUp = new Float64Array(G);
-            const { Mx, My, div } = ekmanOf(sx, sy);
-            // the coastal cells' upwelling (offshore Ekman transport over the zone's width), then the zone takes it
-            const coastW0 = new Float64Array(G);
-            for (let j = 0; j < h; j++) {
-                const cj = Math.max(0.05, cosLat[j]), zx = coastRings * dRad * R_PLANET * cj, zy = coastRings * dRad * R_PLANET;
-                for (let i = 0; i < w; i++) {
-                    const c = j * w + i;
-                    if (coastOf[c] !== c) continue;
-                    const ce = j * w + (i + 1) % w, cw = j * w + (i - 1 + w) % w, cn = j > 0 ? c - w : -1, cs = j < h - 1 ? c + w : -1;
-                    let wc = 0;
-                    if (!isSea[ce]) wc += Math.max(0, -Mx[c]) / zx;
-                    if (!isSea[cw]) wc += Math.max(0, Mx[c]) / zx;
-                    if (cn >= 0 && !isSea[cn]) wc += Math.max(0, -My[c]) / zy;
-                    if (cs >= 0 && !isSea[cs]) wc += Math.max(0, My[c]) / zy;
-                    coastW0[c] = wc * coastFull[c];
-                }
-            }
-            for (let j = 0; j < h; j++) {
-                const cj = Math.max(0.05, cosLat[j]), dx = dRad * R_PLANET * cj;
-                for (let i = 0; i < w; i++) {
-                    const c = j * w + i;
-                    if (!isSea[c]) continue;
-                    const ce = j * w + (i + 1) % w, cw = j * w + (i - 1 + w) % w;
-                    // upwind gradient of the sea temperature (sea neighbours only)
-                    const Tc = sstF[c];
-                    let gx = 0;
-                    if (Uc[c] > 0 && isSea[cw]) gx = (Tc - sstF[cw]) / dx; else if (Uc[c] < 0 && isSea[ce]) gx = (sstF[ce] - Tc) / dx;
-                    qAdv[c] = -RHO_SEA * CP_SEA * (P.OCEAN_HEAT_SHARE * Uc[c] * gx + P.OCEAN_MERID_SHARE * Vc[c] * dTdy[j]);
-                    // upwelling (m/s): the Ekman divergence, or the coastal zone's
-                    const wv = Math.max(0, div[c], coastOf[c] >= 0 ? coastW0[coastOf[c]] : 0);
-                    wUp[c] = wv;
-                    const thermo = Math.max(0, Math.min(1, (Tc - 2) / 15));      // cold polar water has little to upwell
-                    qUp[c] = -RHO_SEA * CP_SEA * wv * upDT[c] * thermo;
-                }
-            }
-            return { qAdv, qUp, wUp };
-        };
-        // ── What each current carries: the temperature of the latitudes its water comes from. Traced back along the
-        // current for CARRY_TRACE_KM (as far as surface water keeps its temperature against the air: a few months at
-        // the gyres' speeds), the average sea temperature there minus here — a poleward current warm, an equatorward
-        // one cold, a slow broad current as much as a fast narrow one; faded where the sea barely moves. (The year's
-        // currents: it is the sea's lasting warm and cold.) ──
-        const carried = new Float64Array(G);
-        {
-            const { rowSm } = rowsOf(sst);
-            const nSteps = Math.max(1, Math.round(CARRY_TRACE_KM / (g.step * 111.2)));
-            const tzAt = (y) => { const yy = Math.max(0, Math.min(h - 1, y - 0.5)), j0 = Math.floor(yy), f = yy - j0; return rowSm[j0] * (1 - f) + rowSm[Math.min(h - 1, j0 + 1)] * f; };
-            for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-                const c = j * w + i; if (!isSea[c]) continue;
-                const sp0 = Math.hypot(U[c], V[c]); if (!(sp0 > 0)) continue;
-                let y = j + 0.5, x = i + 0.5;
-                for (let k = 0; k < nSteps; k++) {
-                    const cc = Math.floor(y) * w + ((Math.floor(x) % w) + w) % w, sp = Math.hypot(U[cc], V[cc]);
-                    if (!(sp > 0)) break;
-                    const cls = Math.max(0.1, cosLat[Math.floor(y)]);
-                    const ny = y + V[cc] / sp, nx = x - U[cc] / sp / cls;                // one cell upstream (rows run south)
-                    if (ny < 0 || ny >= h || !isSea[Math.floor(ny) * w + ((Math.floor(nx) % w) + w) % w]) break;
-                    y = ny; x = nx;
-                }
-                carried[c] = (tzAt(y) - tzAt(j + 0.5)) * Math.tanh(sp0 / P.OCEAN_CURRENT_DEPTH_M / CARRY_CALM_MS);
-            }
-        }
         // the overturning: OCEAN_OVERTURN_PW per hemisphere, released over the seas the polar ocean opens onto
         const qMoc = overturningHeat(g, isSea, channels, P.OCEAN_OVERTURN_PW);
-        // The heat of a period: advection + overturning + upwelling, capped, less the net (the ocean moves heat, it does
-        // not make it; area-weighted over the sea — after the cap, or capping a strong upwelling's cooling would warm
-        // every other sea). Seasonal: each month from its own stress, currents and sea; else the year's (as before
-        // seasons: the months then all carry the year's heat).
-        const qOf = (H) => {
-            const q = new Float64Array(G);
-            let net = 0, area = 0;
-            for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-                const c = j * w + i; if (!isSea[c]) continue;
-                q[c] = Math.max(-P.OCEAN_QFLUX_MAX, Math.min(P.OCEAN_QFLUX_MAX, H.qAdv[c] + qMoc[c] + H.qUp[c]));
-                net += q[c] * cosLat[j]; area += cosLat[j];
-            }
-            net /= area;
-            for (let c = 0; c < G; c++) if (isSea[c]) q[c] -= net;
-            return q;
-        };
-        const q = new Float64Array(G), qAdv = new Float64Array(G), qUp = new Float64Array(G), wUp = new Float64Array(G);
-        const qM = new Float64Array(12 * G), wUpM = new Float64Array(12 * G);
-        if (seasonal) {
+        const layer = surfaceLayer(), q = new Float64Array(G), wUp = new Float64Array(G), qUp = new Float64Array(G);
+        for (let m = 0; m < 12; m++) for (let c = 0; c < G; c++) { q[c] += layer.q[m * G + c] / 12; wUp[c] += layer.w[m * G + c] / 12; qUp[c] += layer.qUp[m * G + c] / 12; }
+
+        /**
+         * The sea's surface layer (OCEAN_LAYER_M deep), month by month to a repeating year: `a`, its temperature over the energy
+         * balance's, from what the currents and the eddies carry, the water welling up, the wind's evaporation, the sea's own
+         * heat store, low cloud and the overturning, against the air's pull; `d`, the thermocline's depth below it. Each month
+         * is one implicit step (any strength of current stays stable), solved by sweeps over the sea cells. What is made
+         * evenly over the whole sea is taken off (`net`): the ocean moves heat, it does not make it.
+         */
+        function surfaceLayer() {
+            const C = RHO_SEA * CP_SEA, H = P.OCEAN_LAYER_M, dt = 365.25 / 12 * 86400, lam = P.OCEAN_AIR_SEA, tau = P.OCEAN_THERMO_DAYS * 86400, hE = P.OCEAN_THERMO_EAST_M;
+            const cells = []; for (let c = 0; c < G; c++) if (isSea[c]) cells.push(c);
+            const dy = dRad * R_PLANET, dxOf = Float64Array.from(cosLat, x => dRad * R_PLANET * Math.max(0.05, x));
+            // the year's forcing, month by month
+            const uE = new Float64Array(12 * G), vN = new Float64Array(12 * G), wOpen = new Float64Array(12 * G), wCoast = new Float64Array(12 * G), qWind = new Float64Array(12 * G), wMean = new Float64Array(G);
+            const zone = Math.max(1, P.OCEAN_ZONE_KM * 1000);
             for (let m = 0; m < 12; m++) {
-                const sl = (f) => f.subarray(m * G, (m + 1) * G);
-                const H = heatOf(sl(txM), sl(tyM), sl(UM), sl(VM), sl(sstM)), qm = qOf(H);
-                qM.set(qm, m * G); wUpM.set(H.wUp, m * G);
-                for (let c = 0; c < G; c++) { q[c] += qm[c] / 12; qAdv[c] += H.qAdv[c] / 12; qUp[c] += H.qUp[c] / 12; wUp[c] += H.wUp[c] / 12; }
+                const k0 = m * G, { Mx, My, div } = ekmanOf(txM.subarray(k0, k0 + G), tyM.subarray(k0, k0 + G));
+                const sp = new Float64Array(G);
+                for (let j = 0; j < h; j++) {
+                    let s = 0, n = 0;
+                    for (let i = 0; i < w; i++) { const c = j * w + i; if (!isSea[c]) continue; sp[c] = Math.sqrt(Math.hypot(txM[k0 + c], tyM[k0 + c]) / (RHO_AIR * DRAG_COEFF)); s += sp[c]; n++; }
+                    const mean = n ? s / n : 0;
+                    for (let i = 0; i < w; i++) {
+                        const c = j * w + i; if (!isSea[c]) continue;
+                        const T = sstM[k0 + c];
+                        // evaporation by the wind beyond the latitude's: ρ L C_E (1 − rh) q_s(T) (|U| − mean)
+                        qWind[k0 + c] = -P.OCEAN_WIND_EVAP * 17.5 * Math.exp(0.065 * (T - 27)) * Math.max(-6, Math.min(6, sp[c] - mean));
+                        uE[k0 + c] = Mx[c] / H + P.OCEAN_SURF_SHARE * UM[k0 + c] / H;
+                        vN[k0 + c] = My[c] / H + P.OCEAN_SURF_SHARE * VM[k0 + c] / H;
+                        const ce = j * w + (i + 1) % w, cw = j * w + (i - 1 + w) % w, cn = j > 0 ? c - w : -1, cs = j < h - 1 ? c + w : -1;
+                        if (isCoast[c]) {
+                            // (the coastal cell takes the zone's upwelling, by the share of the cell the zone fills)
+                            let M = 0;
+                            if (!isSea[ce]) M -= Mx[c] / Math.max(zone, dxOf[j]);
+                            if (!isSea[cw]) M += Mx[c] / Math.max(zone, dxOf[j]);
+                            if (cn >= 0 && !isSea[cn]) M -= My[c] / Math.max(zone, dy);
+                            if (cs >= 0 && !isSea[cs]) M += My[c] / Math.max(zone, dy);
+                            wCoast[k0 + c] = P.OCEAN_COAST_JET * M * coastFull[c];
+                        } else wOpen[k0 + c] = div[c];
+                        wMean[c] += wOpen[k0 + c] / 12;
+                    }
+                }
             }
-        } else {
-            const H = heatOf(tx, ty, U, V, sst);
-            q.set(qOf(H)); qAdv.set(H.qAdv); qUp.set(H.qUp); wUp.set(H.wUp);
-            for (let m = 0; m < 12; m++) { qM.set(q, m * G); wUpM.set(wUp, m * G); }
+            // the sea's own heat store: the energy balance warms and cools a sea beside a continent with the land's air; its water
+            // follows only as fast as the air can heat it. The open sea's own pace, by latitude: the cells far from land.
+            const store = new Float64Array(12 * G), rowPace = new Float64Array(12 * h);
+            {
+                const far = new Float64Array(G); let front = [];
+                for (let c = 0; c < G; c++) if (!isSea[c]) front.push(c); else far[c] = 15;
+                for (let r = 1; r < 15 && front.length; r++) { const next = []; for (const c of front) { const j = (c / w) | 0, i = c % w; for (const n of [j * w + (i + 1) % w, j * w + (i - 1 + w) % w, j > 0 ? c - w : -1, j < h - 1 ? c + w : -1]) if (n >= 0 && far[n] > r) { far[n] = r; next.push(n); } } front = next; }
+                const rs = Math.max(1, Math.round(4 / g.step)), pace = (m, c) => (sstM[((m + 1) % 12) * G + c] - sstM[((m + 11) % 12) * G + c]) / 2;
+                for (let m = 0; m < 12; m++) {
+                    const sm = new Float64Array(h), n = new Float64Array(h);
+                    for (const c of cells) { const j = (c / w) | 0, f = (far[c] / 15) ** 2 * cosLat[j]; sm[j] += f * pace(m, c); n[j] += f; }
+                    for (let j = 0; j < h; j++) { let s = 0, a = 0; for (let d = -rs; d <= rs; d++) { const jj = j + d; if (jj >= 0 && jj < h) { s += sm[jj]; a += n[jj]; } } rowPace[m * h + j] = a > 0 ? s / a : 0; }
+                    for (const c of cells) store[m * G + c] = -P.OCEAN_STORE * C * H / dt * (pace(m, c) - rowPace[m * h + ((c / w) | 0)]);
+                }
+            }
+            const sink = new Float64Array(12 * G);      // sinking air: pressure above the latitude's mean (0 … 1 at OCEAN_CLOUD_HPA)
+            if (circ.slp) for (let m = 0; m < 12; m++) {     // (observed winds alone, in the checks: no pressure)
+                const pm = co(circ.slp.subarray(m * core.size, (m + 1) * core.size));
+                for (let j = 0; j < h; j++) { let s = 0; for (let i = 0; i < w; i++) s += pm[j * w + i] / w; for (let i = 0; i < w; i++) { const x = Math.max(0, Math.min(1, (pm[j * w + i] - s) / P.OCEAN_CLOUD_HPA)); sink[m * G + j * w + i] = x * x * (3 - 2 * x); } }
+            }
+            const cloudRow = new Float64Array(h), rowNow = new Float64Array(h), low = new Float64Array(G);
+            for (let j = 0; j < h; j++) { const x = Math.max(0, Math.min(1, (50 - Math.abs(g.lat[j])) / 15)); cloudRow[j] = P.OCEAN_LOW_CLOUD * x * x * (3 - 2 * x); }
+            const Tref = new Float64Array(h); { Tref.set(rowsOf(sst)); }
+            const fresh = !layerState || layerState.G !== G;
+            if (fresh) layerState = { G, a: new Float64Array(G), d: Float64Array.from(thermoD), net: new Float64Array(12) };
+            const { a, d, net } = layerState, years = fresh ? 3 : 2;
+            const out = { q: new Float64Array(12 * G), w: new Float64Array(12 * G), qUp: new Float64Array(12 * G), anom: new Float64Array(12 * G), depth: new Float64Array(12 * G) };
+            const rhs = new Float64Array(G), diag = new Float64Array(G), aE = new Float64Array(G), aW = new Float64Array(G), aN = new Float64Array(G), aS = new Float64Array(G), wUpC = new Float64Array(G), sub = new Float64Array(G);
+            const Kd = P.OCEAN_LAYER_MIX;
+            for (let y = 0; y < years; y++) for (let m = 0; m < 12; m++) {
+                const k0 = m * G;
+                // low cloud over sea colder than its latitude's (Klein & Hartmann 1993)
+                for (let j = 0; j < h; j++) { let s = 0, n = 0; for (let i = 0; i < w; i++) { const c = j * w + i; if (isSea[c]) { s += sstM[k0 + c] + a[c]; n++; } } rowNow[j] = n ? s / n : 0; }
+                let lowSum = 0, lowArea = 0;
+                for (const c of cells) { const j = (c / w) | 0; low[c] = -cloudRow[j] * sink[k0 + c] * Math.max(0, Math.min(10, rowNow[j] + P.OCEAN_CLOUD_K - sstM[k0 + c] - a[c])); lowSum += low[c] * cosLat[j]; lowArea += cosLat[j]; }
+                for (const c of cells) low[c] -= lowSum / lowArea;
+                for (const c of cells) {
+                    const j = (c / w) | 0, i = c - j * w, Tb = sstM[k0 + c];
+                    // the thermocline: lifted where the layer above it is drawn away, pushed down where water piles up, and
+                    // drawn back to the year's depth by the ocean round it
+                    const wc = wCoast[k0 + c], wo = wOpen[k0 + c];
+                    d[c] = Math.max(15, Math.min(400, (d[c] + dt * (thermoD[c] / tau - wc - (wo - wMean[c]))) / (1 + dt / tau)));
+                    const ww = wUpC[c] = Math.max(0, wc + wo * (1 - P.OCEAN_EQ_RETURN * Math.exp(-((g.lat[j] / 8) ** 2))));
+                    const cold = P.OCEAN_COLD_DT * Math.max(0, Math.min(1, (Tref[j] - 2) / 20)) * Math.exp(-Math.max(0, d[c] - hE) / P.OCEAN_COLD_M);
+                    sub[c] = Tref[j] - cold;
+                    const ce = j * w + (i + 1) % w, cw = j * w + (i - 1 + w) % w, cn = j > 0 ? c - w : c, cs = j < h - 1 ? c + w : c, dx = dxOf[j];
+                    const u = uE[k0 + c], v = vN[k0 + c];
+                    const E = C * H * (Math.max(0, -u) / dx + Kd / (dx * dx)), W = C * H * (Math.max(0, u) / dx + Kd / (dx * dx));
+                    const N = C * H * (Math.max(0, -v) / dy + Kd / (dy * dy)), So = C * H * (Math.max(0, v) / dy + Kd / (dy * dy));
+                    aE[c] = isSea[ce] ? E : 0; aW[c] = isSea[cw] ? W : 0; aN[c] = isSea[cn] && cn !== c ? N : 0; aS[c] = isSea[cs] && cs !== c ? So : 0;
+                    diag[c] = C * H / dt + lam + C * ww + aE[c] + aW[c] + aN[c] + aS[c];
+                    // (the currents act on the whole temperature: the base's gradients drive, the anomaly is solved)
+                    rhs[c] = C * H / dt * a[c] + C * ww * (sub[c] - Tb) + qWind[k0 + c] + store[k0 + c] + low[c] + qMoc[c] - net[m]
+                        + aE[c] * (sstM[k0 + ce] - Tb) + aW[c] * (sstM[k0 + cw] - Tb) + aN[c] * (sstM[k0 + cn] - Tb) + aS[c] * (sstM[k0 + cs] - Tb);
+                }
+                for (let it = 0; it < 12; it++) {
+                    const f = it & 1;
+                    for (let n = 0; n < cells.length; n++) {
+                        const c = cells[f ? cells.length - 1 - n : n], i = c % w, e = i === w - 1 ? c - i : c + 1, ww = i === 0 ? c + w - 1 : c - 1;
+                        a[c] = (rhs[c] + aE[c] * a[e] + aW[c] * a[ww] + (aN[c] ? aN[c] * a[c - w] : 0) + (aS[c] ? aS[c] * a[c + w] : 0)) / diag[c];
+                    }
+                }
+                let sum = 0, area = 0;
+                for (const c of cells) {
+                    const j = (c / w) | 0, i = c - j * w, e = i === w - 1 ? c - i : c + 1, ww = i === 0 ? c + w - 1 : c - 1, T = sstM[k0 + c] + a[c], t = (n) => sstM[k0 + n] + a[n] - T;
+                    if (T < -1.8) a[c] = -1.8 - sstM[k0 + c];
+                    const up = -C * wUpC[c] * Math.max(0, T - sub[c]);
+                    const q0 = up + qMoc[c] + aE[c] * t(e) + aW[c] * t(ww) + (aN[c] ? aN[c] * t(c - w) : 0) + (aS[c] ? aS[c] * t(c + w) : 0);
+                    out.q[k0 + c] = q0; out.qUp[k0 + c] = up; out.w[k0 + c] = wUpC[c]; out.anom[k0 + c] = a[c]; out.depth[k0 + c] = d[c];
+                    sum += q0 * cosLat[j]; area += cosLat[j];
+                }
+                net[m] = sum / area;
+                for (const c of cells) out.q[k0 + c] += low[c] - net[m];
+            }
+            // (upwelling eases as the surface cools toward the water below: the energy balance takes that answer with the heat)
+            out.ease = new Float64Array(G); out.base = sstM;
+            for (let m = 0; m < 12; m++) for (const c of cells) { const x = C * out.w[m * G + c]; out.ease[c] += x * lam / (lam + x) / 12; }
+            return out;
         }
-        for (let c = 0; c < G; c++) qAdv[c] += qMoc[c];
 
         // ── To the core grid ──
         const out = (src) => { const o = new Float32Array(core.size); refineField(g, core, ratio, src, o, 0); return o; };
@@ -557,10 +560,9 @@ export function windDrivenOcean() {
         // (the drawn fields are worked out when first asked for — only the pages ask, and only for the last round's)
         const lazy = (o, fields) => { for (const [k, make] of Object.entries(fields)) { let v; Object.defineProperty(o, k, { get: () => (v ??= make()), enumerable: true }); } return o; };
         return lazy({
-            psi: out(mapped(psi, x => x / 1e6)), qflux: out(q), qAdvection: out(qAdv), qUpwelling: out(qUp), qOverturning: out(qMoc), carried: out(carried),
-            seaMask: out(Float64Array.from(isSea)), curl: out(curl), upwelledDT: out(upDT),
-            // (null without seasons: the temperature stage then takes the year's heat, as before)
-            monthly: seasonal ? lazy({ qflux: outM(qM) }, { u: () => drawM(mapped(UM, surf)), v: () => drawM(mapped(VM, surf)), upwelling: () => drawM(mapped(wUpM, x => x * 86400)) }) : null,
+            psi: out(mapped(psi, x => x / 1e6)), qflux: out(q), qUpwelling: out(qUp), qOverturning: out(qMoc),
+            seaMask: out(Float64Array.from(isSea)), curl: out(curl),
+            monthly: lazy({ qflux: outM(layer.q), anom: outM(layer.anom), depth: outM(layer.depth), ease: out(layer.ease), base: outM(layer.base) }, { u: () => drawM(mapped(UM, surf)), v: () => drawM(mapped(VM, surf)), upwelling: () => drawM(mapped(layer.w, x => x * 86400)) }),
             stress: { x: out(tx), y: out(ty) },
             channels: channels.map(ch => ({ fromLat: g.lat[ch.jStart], toLat: g.lat[ch.jEnd], transportSv: ch.transport / 1e6 })),
             solver: solveStats, ms: performance.now() - t0, source: 'wind-driven ocean',

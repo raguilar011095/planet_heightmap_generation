@@ -6,6 +6,7 @@
 // for each page; the deposits' and the ages' menus from their lists (geology/deposits.js, geology/ages.js), so a new kind
 // shows on every page. The page says what differs: how its detailed layers come, and the Plates tab's title.
 
+import { openClimateSection } from './climate-panel.js';
 import { DEPOSITS, METALS } from '../geology/deposits.js';
 import { AGES } from '../geology/ages.js';
 import { CLIMATE_LAYERS, SEASONAL_LAYERS, FINISHED_ONLY_LAYERS } from '../evolution/climate-view.js';
@@ -134,6 +135,7 @@ export function mountLayerBar({ comes = 'Comes with Add detail', platesTip = '',
                 <option value="jan">January</option>
                 <option value="jul">July</option>
             </select>
+            <button id="climateAdjust" class="map-tab" title="Make it warmer, wetter, with stronger seasons or another orbit — the Climate section of the side panel">Change climate…</button>
         </div>
         <div id="climateChip" class="evo-chip" hidden><span id="climateChipText"></span><button id="climateChipBtn">Calculate</button></div>`;
     $('mobileViewSwitch').innerHTML = `
@@ -171,6 +173,7 @@ export class LayerBar {
         for (const b of document.querySelectorAll('#mapTabs .map-tab, #climateTabs .map-tab, #geologyTabs .map-tab, #farmingTabs .map-tab')) b.addEventListener('click', () => this.setLayer(b.dataset.layer));
         $('mobileViewSwitch').addEventListener('change', e => this.setLayer(e.target.value));
         $('climateMore').addEventListener('change', e => { if (e.target.value) this.setLayer(e.target.value); });
+        $('climateAdjust').addEventListener('click', openClimateSection);
         $('season').addEventListener('change', e => { view.season = e.target.value; onPick(); });
         $('depositPick').addEventListener('change', e => { view.deposit = e.target.value; onPick(); });
         // the Ages view: the age, then its resources (all, one alone, or its potential) — the legend's entries switch them too
@@ -209,6 +212,7 @@ export class LayerBar {
         $('mobileViewSwitch').value = layer;
         $('subBar').hidden = !CLIMATE_SUB.has(layer) && !SEASONAL_LAYERS.has(layer) && !geo && !farm;
         $('climateTabs').hidden = $('climateMore').hidden = !CLIMATE_SUB.has(layer);
+        $('climateAdjust').hidden = !CLIMATE_SUB.has(layer) && layer !== 'satellite';
         $('geologyTabs').hidden = !geo;
         $('farmingTabs').hidden = !farm;
         $('season').hidden = !SEASONAL_LAYERS.has(layer);

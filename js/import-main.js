@@ -4,6 +4,7 @@
 // heightmap kept as drawn), lakes, the ice age, dunes and loess, the Satellite view and Food — on Evolution's planet view,
 // layer bar and export (v2/js/view/planet-view.js, layer-bar.js). No plates and no history, so no Plates or Geology tab.
 
+import { mountClimatePanel } from '../v2/js/view/climate-panel.js';
 import Delaunator from 'delaunator';
 import { setDelaunator } from './sphere-mesh.js';
 import { meshFromArrays } from '../v2/js/core/sim-mesh.js';
@@ -55,7 +56,10 @@ function startWorker() {
 startWorker();
 const v = (id) => +($(id)?.value ?? 0);
 const sculpt = () => ({ terrainWarp: v('sTw'), smoothing: v('sS'), glacialErosion: v('sGl'), hydraulicErosion: v('sHEr'), thermalErosion: v('sTEr'), ridgeSharpening: v('sRs') });
-const climateOptions = () => ({ greenhouseWm2: v('sTmp'), precipScale: Math.max(0, 1 + 0.5 * v('sPrc')) });
+// (the Climate section, every tool's: a change finishes the planet again, on the ground it has)
+const climatePanel = mountClimatePanel($('climatePanel'), { summary: $('climateSummary'), note: 'Changes work the climate, rivers and ice out again on the same land.',
+    onChange: () => { if (world) climateChanged(); } });
+const climateOptions = () => climatePanel.options;
 
 function failed(message) {
     console.error('[import] failed:', message);
@@ -78,10 +82,17 @@ function received(msg) {
 
 // ── the finish (Evolution's) in the background ──
 const finishWidth = (n) => (IS_TOUCH ? 2048 : Math.min(8192, Math.max(2048, 2 ** Math.round(Math.log2(4 * Math.sqrt(n))))));
-async function finish(w) {
+/** Another climate: the planet finished again with it, the one before in view until it is done — on a climate map. */
+function climateChanged() {
+    if (!CLIMATE_LAYERS.has(view.layer)) pv.setLayer('climate');
+    finish(world, { keepView: true });
+}
+/** `keepView`: what is shown stays until the new one is done (another climate on the same ground). */
+async function finish(w, { keepView = false } = {}) {
     finisher.cancel();
     const started = performance.now(), shares = new Map(FINISH_STAGES);
-    w.fin = null; w.problem = null; w.finishing = { stage: 'starting', share: 0 }; updateChip();
+    if (!keepView) w.fin = null;
+    w.problem = null; w.finishing = { stage: 'starting', share: 0 }; updateChip();
     let before = 0;
     const onStage = (s) => { if (world !== w) return; before = 0; for (const [k, val] of FINISH_STAGES) { if (k === s) break; before += val; } w.finishing = { stage: s, share: before }; updateChip(); };
     const onProgress = (p) => { if (world !== w || !w.finishing) return; w.finishing.share = before + p * (shares.get('picture') ?? 0.1); updateChip(); };
@@ -103,6 +114,8 @@ function updateChip() {
     let text = null, act = null;
     if (w?.finishing && needs) text = `Working out the climate, rivers and food… ${Math.round(100 * Math.min(1, w.finishing.share))} %`;
     else if (w?.problem && needs) { text = w.problem; act = 'Try again'; }
+    climatePanel.busy(!!w?.finishing);
+    if (!w?.finishing) climatePanel.result(w?.fin?.climate ?? null, w ?? '');
     chip.hidden = !text;
     if (text) { $('climateChipText').textContent = text; $('climateChipBtn').hidden = !act; $('climateChipBtn').textContent = act ?? ''; }
     for (const id of ['satellite', 'farming']) document.querySelector(`#mapTabs [data-layer="${id}"]`)?.classList.toggle('locked', !w?.fin);
@@ -167,19 +180,16 @@ importBtn.addEventListener('click', () => {
 
 // ── the sliders: Detail, the sculpting (Reapply), the climate (the finish again) ──
 const reapplyBtn = $('reapplyBtn'), SCULPT = ['sTw', 'sS', 'sGl', 'sHEr', 'sTEr', 'sRs'];
-for (const s of ['sN', ...SCULPT, 'sTmp', 'sPrc']) {
+for (const s of ['sN', ...SCULPT]) {
     const slider = $(s);
     if (!slider) continue;
     sliderTooltip(slider);
     slider.addEventListener('input', (e) => {
         const val = +e.target.value, out = $(s.replace('s', 'v'));
         if (s === 'sN') { const d = detailFromSlider(val); out.textContent = d.toLocaleString(); detailWarning(d, IS_TOUCH); }
-        else if (s === 'sTmp') out.textContent = `${val > 0 ? '+' : val === 0 ? '±' : '−'}${Math.abs(val)} W/m²`;
-        else if (s === 'sPrc') { const pct = Math.round(val * 50); out.textContent = `${pct > 0 ? '+' : pct === 0 ? '±' : ''}${pct}%`; }
         else out.textContent = e.target.value;
         if (SCULPT.includes(s) && world) { reapplyBtn.disabled = false; reapplyBtn.classList.add('ready'); }
     });
-    if (s === 'sTmp' || s === 'sPrc') slider.addEventListener('change', () => { if (world) finish(world); });
 }
 redrawFoldedSliders();
 reapplyBtn.addEventListener('click', () => {

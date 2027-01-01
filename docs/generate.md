@@ -59,13 +59,13 @@ Roughness (in Shape your world) scales the hills, the coast's bays and the fine 
 
 ### Climate
 
-| Control | Range | Default | Description |
-|---------|-------|---------|-------------|
-| Temperature | -30 – 30 W/m² | 0 | Warms or cools the whole planet. The value is the change in the heat its air holds in — a radiative forcing in the energy balance, in W/m². Snow, sea ice and ice sheets amplify a cooling far more than a warming: on Earth −10 cools the planet ≈ 8 °C and +10 warms it ≈ 6 °C, and past −20 the ice runs away — sea ice on a quarter of the sea at −20, a snowball planet by −28 to −30. The winds and currents shift with them, and warmer seas evaporate more, so a warm world is wetter and a cold one drier |
-| Precipitation | -1 – 1 | 0 | The pace of the water cycle (±50 %): evaporation from the seas and land scaled, so about that much more or less rain overall — where it falls still follows the winds and mountains |
+The same section on every tool: a climate to start from, then temperature, rain, seasons, the sun and the orbit. See
+[Setting the climate](shared.md#setting-the-climate).
 
-Releasing either slider finishes the planet again (the ground stays): its rivers, ice, Satellite view, rocks and food all
-follow the new climate.
+A change finishes the planet again (the ground stays; about 15 seconds at the default Detail): its rivers, ice, Satellite
+view, rocks and food all follow the new climate, and the one before stays in view until it is done. The planet code holds
+the temperature and the rain as it always has, and the seasons, sun and orbit in a part of its own at the end, only where
+they are not Earth's, so every code shared before builds its world as it did.
 
 ### Inspect (advanced)
 

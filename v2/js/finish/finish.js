@@ -104,7 +104,7 @@ export async function finishPlanet({ frame, simMesh, seed, cells, pool = null, c
 
     // ── the climate, on this surface ──
     onStage('climate');
-    // (climateOptions: the page's Greenhouse and Precipitation — greenhouseWm2, precipScale)
+    // (climateOptions: the page's Climate panel's — view/climate-panel.js climateOptionsOf)
     let res = planetClimate({ xyz: mesh.xyz, elevKm: z, axes: 'z-up' }, climateOptions);
     const { koppen, tAnnual: tAnn, pAnnual: pAnn, lat, lon } = res.cell, G = res.grid.size;
     for (let c = 0; c < n; c++) if (pAnn[c] > F.rainMaxMm) pAnn[c] = F.rainMaxMm;     // (the climate's rare wet hotspots)
@@ -315,7 +315,7 @@ export async function finishPlanet({ frame, simMesh, seed, cells, pool = null, c
     // mean land height)
     const relief = COVER.fullLapse ? (1 - CORE_DEFAULTS.terrainRelief) * gamma : 0, hLand = gridClimate.surface.meanLandKm, T12c = new Float64Array(12);
     // (and its measures beyond Köppen — cell-stats.js, one byte each — from the climate's own twelve months)
-    const cellStats = cellStatsCollector(n, c => lat[c] * Math.PI / 180, { bytes: true });
+    const cellStats = cellStatsCollector(n, c => lat[c] * Math.PI / 180, { bytes: true, climateOptions });
     // (and the deposits' climate tests: bauxite, laterites, salt, peat, enriched copper — geology/deposits.js)
     const clim = geo ? climateTestArrays(n) : null;
     // (and the farming's parts the months decide — its growing season, what the climate makes of the soil — from the

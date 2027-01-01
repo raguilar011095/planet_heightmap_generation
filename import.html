@@ -140,21 +140,9 @@
                 <button id="reapplyBtn" title="Reapply terrain sculpting" disabled><span class="reapply-icon">&#x21bb;</span> Reapply</button>
             </div>
         </details>
-        <details class="section is-climate">
-            <summary>Climate <span class="tip" data-tip="The planet's temperature and water cycle, worked through the climate itself — changes apply on slider release, recomputing the climate (a few seconds)">?</span></summary>
-            <div class="section-body">
-                <div class="climate-hint">Changes apply on release — the climate is recomputed.</div>
-                <div class="cg">
-                    <label>Temperature <span class="tip" data-tip="Warms or cools the whole planet. The value is the change in the heat its air holds in, in W/m²: on an Earth-like planet −10 cools it about 8 °C and +10 warms it about 6 °C. Snow, sea ice and ice sheets amplify a cooling far more than a warming — past −20 the ice starts to run away, and by about −28 the whole planet freezes over. The winds, currents and rain follow: a warm world is wetter, a cold one drier">?</span> <span class="v" id="vTmp">&plusmn;0 W/m&sup2;</span></label>
-                    <input type="range" id="sTmp" min="-30" max="30" value="0" step="2">
-                    <div class="slider-hint"><span>Icehouse</span><span>Hothouse</span></div>
-                </div>
-                <div class="cg">
-                    <label>Precipitation <span class="tip" data-tip="Speed up or slow down the planet's water cycle — more or less evaporation from its seas and land, so about this much more or less rain overall. Where it falls still follows the winds and mountains">?</span> <span class="v" id="vPrc">&plusmn;0%</span></label>
-                    <input type="range" id="sPrc" min="-1" max="1" value="0" step="0.1">
-                    <div class="slider-hint"><span>Drier</span><span>Wetter</span></div>
-                </div>
-            </div>
+        <details class="section is-climate" id="climateSection">
+            <summary>Climate <span id="climateSummary" class="section-sum"></span></summary>
+            <div class="section-body" id="climatePanel"></div>
         </details>
         <details id="statsDetails" class="stats-toggle">
             <summary>Stats</summary>

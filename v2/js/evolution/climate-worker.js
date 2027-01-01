@@ -4,7 +4,7 @@
 //
 // Messages in:  {type: 'mesh', key, xyz}                 a terrain mesh's unit-sphere positions (z north), once per mesh
 //               {type: 'climate', id, key, heightKm, options}  a frame's terrain heights (km, the sea at 0) on that mesh;
-//                                                         options: the page's Greenhouse / Precipitation (greenhouseWm2, precipScale)
+//                                                         options: the Climate panel's (greenhouseWm2, precipScale, tiltDeg, …)
 // Message out:  {type: 'climate', id, data} | {type: 'error', id, message} — only what the page draws, handed over
 //   (climate-fields.js; data.cell.stats: the land cells' tRange, aridity, growing, rainSeason — cell-stats.js bytes).
 
@@ -21,7 +21,7 @@ self.onmessage = ({ data }) => {
     try {
         const t0 = performance.now();
         // (and each land cell's measures beyond Köppen, from its twelve months — cell-stats.js — one byte each)
-        const xyz = meshes.get(key), stats = cellStatsCollector(heightKm.length, c => Math.asin(Math.max(-1, Math.min(1, xyz[3 * c + 2]))), { bytes: true });
+        const xyz = meshes.get(key), stats = cellStatsCollector(heightKm.length, c => Math.asin(Math.max(-1, Math.min(1, xyz[3 * c + 2]))), { bytes: true, climateOptions: options });
         const res = planetClimate({ xyz, elevKm: heightKm, axes: 'z-up' }, { ...options, onCell: stats.add });
         const out = pageClimate(res);
         out.cell.stats = stats.stats;

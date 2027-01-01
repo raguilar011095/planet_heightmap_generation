@@ -34,7 +34,7 @@ export class ClimateService {
     constructor() { this.worker = null; this.jobs = new Map(); this.sent = new Set(); this.nextId = 1; }
 
     /** The climate of a frame's terrain (heights in km, the sea at 0) on a terrain mesh: a promise of the page's data.
-     *  `options`: the page's Greenhouse / Precipitation (greenhouseWm2, precipScale). */
+     *  `options`: the Climate panel's (view/climate-panel.js climateOptionsOf). */
     compute(tMesh, heightKm, options = {}) {
         this.worker ??= this.start();
         const key = tMesh.numCells;
@@ -44,6 +44,14 @@ export class ClimateService {
             this.jobs.set(id, { resolve, reject });
             this.worker.postMessage({ type: 'climate', id, key, heightKm: Float32Array.from(heightKm), options });
         });
+    }
+
+    /** Give up what is being worked out (the settings have moved on): its promises are refused with an AbortError. */
+    cancel() {
+        if (!this.jobs.size) return;
+        this.worker?.terminate(); this.worker = null; this.sent.clear();
+        const jobs = [...this.jobs.values()]; this.jobs.clear();
+        for (const job of jobs) job.reject(new DOMException('a newer climate was asked for', 'AbortError'));
     }
 
     start() {

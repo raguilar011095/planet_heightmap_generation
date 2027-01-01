@@ -6,6 +6,7 @@
 // What is Generate's own: the sliders, the planet code, the plate edits (Ctrl-click, or the edit button on a phone, then
 // Rebuild), the Plates view and the Inspect list's layers (js/generate-plates.js), the build overlay, the tutorial.
 
+import { mountClimatePanel } from '../v2/js/view/climate-panel.js';
 import Delaunator from 'delaunator';
 import { setDelaunator } from './sphere-mesh.js';
 import { meshFromArrays } from '../v2/js/core/sim-mesh.js';
@@ -82,10 +83,12 @@ function sliders() {
     const v = (id) => +$(id).value;
     return { N: detailFromSlider(v('sN')), P: v('sP'), jitter: v('sJ'), nMag: v('sNs'), numContinents: v('sCn'), terrainWarp: v('sTw'), smoothing: v('sS'),
         hydraulicErosion: v('sHEr'), thermalErosion: v('sTEr'), ridgeSharpening: v('sRs'), glacialErosion: v('sGl'), continentSizeVariety: v('sCsv'),
-        greenhouse: v('sTmp'), precipitationOffset: v('sPrc'), landCoverage: v('sLc') };
+        greenhouse: climatePanel.settings.temp, precipitationOffset: climatePanel.settings.rain, landCoverage: v('sLc') };
 }
-/** The climate's options for the finish (as Evolution's, and as Generate's climate read its sliders). */
-const climateOptions = () => ({ greenhouseWm2: +$('sTmp').value, precipScale: Math.max(0, 1 + 0.5 * +$('sPrc').value) });
+/** The Climate section (every tool's: v2/js/view/climate-panel.js): a change finishes the planet again, on the ground it has. */
+const climatePanel = mountClimatePanel($('climatePanel'), { summary: $('climateSummary'), note: 'Changes work the climate, rivers and ice out again on the same land.',
+    onChange: () => { if (world) { updatePlanetCode(false); climateChanged(); } } });
+const climateOptions = () => climatePanel.options;
 
 let building = null;         // what the worker is doing: 'generate', 'reapply', 'edit'
 function generate(seed, toggledIndices = []) {
@@ -133,11 +136,18 @@ function received(msg) {
 // ── the finish (Evolution's: finish/finish-worker.js) in the background: the rest of the world's layers ──
 /** The picture's width for a mesh this fine: about four pixels a cell across, 2048 … 8192 (a phone 2048). */
 const finishWidth = (n) => (IS_TOUCH ? 2048 : Math.min(8192, Math.max(2048, 2 ** Math.round(Math.log2(4 * Math.sqrt(n))))));
-async function finish(w) {
+/** Another climate: the planet finished again with it, the one before in view until it is done — on a climate map. */
+function climateChanged() {
+    if (!CLIMATE_LAYERS.has(view.layer)) pv.setLayer('climate');
+    finish(world, { keepView: true });
+}
+/** `keepView`: what is shown stays until the new one is done (another climate on the same ground). */
+async function finish(w, { keepView = false } = {}) {
     if (!w.finishJob) return;
     finisher.cancel();
     const started = performance.now(), job = w.finishJob, shares = new Map(FINISH_STAGES);
-    w.fin = null; w.problem = null; w.finishing = { stage: 'starting', share: 0 }; updateChip();
+    if (!keepView) w.fin = null;
+    w.problem = null; w.finishing = { stage: 'starting', share: 0 }; updateChip();
     let before = 0;
     const onStage = (s) => { if (world !== w) return; before = 0; for (const [k, v] of FINISH_STAGES) { if (k === s) break; before += v; } w.finishing = { stage: s, share: before }; updateChip(); };
     const onProgress = (p) => { if (world !== w || !w.finishing) return; w.finishing.share = before + p * (shares.get('picture') ?? 0.1); updateChip(); };
@@ -145,7 +155,7 @@ async function finish(w) {
         const res = await finisher.finish({ ...job, mesh: w.meshArrays, cells: w.n, width: finishWidth(w.n), climateOptions: climateOptions() }, { onStage, onProgress, keep: false });
         if (world !== w) return;
         w.fin = { cells: w.n, raster: res.raster, rivers: res.rivers, climate: res.climate, stats: res.stats };
-        w.climateKey = `${$('sTmp').value}|${$('sPrc').value}`;
+        w.climateKey = climatePanel.key;
         console.info(`[generate] finished in ${((performance.now() - started) / 1000).toFixed(1)} s`, Object.fromEntries(Object.entries(res.ms).map(([k, v]) => [k, +(v / 1000).toFixed(2)])));
     } catch (err) {
         if (err.name === 'AbortError' || world !== w) return;
@@ -162,6 +172,8 @@ function updateChip() {
     let text = null, act = null;
     if (w?.finishing && needs) text = `Working out the climate, rivers, rocks and food… ${Math.round(100 * Math.min(1, w.finishing.share))} %`;
     else if (w?.problem && needs) { text = w.problem; act = 'Try again'; }
+    climatePanel.busy(!!w?.finishing);
+    if (!w?.finishing) climatePanel.result(w?.fin?.climate ?? null, w ?? '');
     chip.hidden = !text;
     if (text) { $('climateChipText').textContent = text; $('climateChipBtn').hidden = !act; $('climateChipBtn').textContent = act ?? ''; }
     // (the layers that come with the finish: locked until it is done)
@@ -288,21 +300,17 @@ function checkStale() {
     else btn.textContent = 'Build new world';
 }
 const reapplyBtn = $('reapplyBtn');
-for (const s of ['sN', 'sP', 'sCn', 'sJ', 'sNs', 'sCsv', 'sLc', ...SCULPT, 'sTmp', 'sPrc']) {
+for (const s of ['sN', 'sP', 'sCn', 'sJ', 'sNs', 'sCsv', 'sLc', ...SCULPT]) {
     const slider = $(s), v = s.replace('s', 'v');
     sliderTooltip(slider);
     slider.addEventListener('input', (e) => {
         const val = +e.target.value;
         if (s === 'sN') { const d = detailFromSlider(val); $(v).textContent = d.toLocaleString(); detailWarning(d, IS_TOUCH); }
-        else if (s === 'sTmp') $(v).textContent = `${val > 0 ? '+' : val === 0 ? '±' : '−'}${Math.abs(val)} W/m²`;
-        else if (s === 'sPrc') { const pct = Math.round(val * 50); $(v).textContent = `${pct > 0 ? '+' : pct === 0 ? '±' : ''}${pct}%`; }
         else if (s === 'sLc') $(v).textContent = `${Math.round(val * 100)}%`;
         else $(v).textContent = e.target.value;
         if (SCULPT.includes(s)) { reapplyBtn.disabled = false; reapplyBtn.classList.add('ready'); }
-        else if (s !== 'sTmp' && s !== 'sPrc') checkStale();
+        else checkStale();
     });
-    // (the climate: the finish again, with the ground it has — on release, not every step of a drag)
-    if (s === 'sTmp' || s === 'sPrc') slider.addEventListener('change', () => { if (world) { updatePlanetCode(false); finish(world); } });
 }
 redrawFoldedSliders();
 reapplyBtn.addEventListener('click', () => {
@@ -338,7 +346,7 @@ function toggledIndices() {
 function updatePlanetCode(flash) {
     if (!world) return;
     const v = (id) => +$(id).value;
-    currentCode = encodePlanetCode(world.seed, detailFromSlider(v('sN')), v('sJ'), v('sP'), v('sCn'), v('sNs'), v('sTw'), v('sS'), v('sGl'), v('sHEr'), v('sTEr'), v('sRs'), 0.75, v('sCsv'), v('sTmp'), v('sPrc'), v('sLc'), toggledIndices());
+    currentCode = encodePlanetCode(world.seed, detailFromSlider(v('sN')), v('sJ'), v('sP'), v('sCn'), v('sNs'), v('sTw'), v('sS'), v('sGl'), v('sHEr'), v('sTEr'), v('sRs'), 0.75, v('sCsv'), climatePanel.settings.temp, climatePanel.settings.rain, v('sLc'), toggledIndices(), climatePanel.settings);
     seedInput.value = currentCode;
     loadBtn.classList.toggle('ready', false);
     history.replaceState(null, '', `${location.search}#${currentCode}`);
@@ -351,8 +359,9 @@ copyBtn.addEventListener('click', () => {
 seedInput.addEventListener('input', () => { const val = seedInput.value.trim().toLowerCase(); loadBtn.classList.toggle('ready', val.length > 0 && val !== currentCode); seedError.classList.remove('visible'); });
 function setSlidersFrom(params) {
     const map = { sN: sliderFromDetail(params.N), sJ: params.jitter, sP: params.P, sCn: params.numContinents, sNs: params.roughness, sCsv: params.continentSizeVariety, sLc: params.landCoverage,
-        sTw: params.terrainWarp, sS: params.smoothing, sGl: params.glacialErosion, sHEr: params.hydraulicErosion, sTEr: params.thermalErosion, sRs: params.ridgeSharpening, sTmp: params.greenhouse, sPrc: params.precipitationOffset };
+        sTw: params.terrainWarp, sS: params.smoothing, sGl: params.glacialErosion, sHEr: params.hydraulicErosion, sTEr: params.thermalErosion, sRs: params.ridgeSharpening };
     for (const [id, val] of Object.entries(map)) { const el = $(id); el.value = val; el.dispatchEvent(new Event('input')); }
+    climatePanel.set({ ...params.climate, temp: params.greenhouse, rain: params.precipitationOffset });
 }
 function applyCode(code) {
     const params = decodePlanetCode(code);

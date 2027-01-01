@@ -34,6 +34,6 @@ see [shared.md](shared.md). Back to the [README](../README.md).
 - **Terrain sculpting**: Terrain warp, Smoothing and Ridge sharpening shape the image; Glacial, Hydraulic and Thermal
   Erosion are read by the finish's carving (how far fjords reach, how long its rivers work, how gentle the valley sides
   are). All at 0 by default, so your map is used as drawn. **Reapply** shapes and finishes it again.
-- **Climate**: **Temperature** (−30 to +30 W/m²) and **Precipitation** (±50 %), as on Generate; releasing either finishes
-  the map again.
+- **Climate**: a climate to start from, then temperature, rain, seasons, the sun and the orbit, as on every tool
+  ([Setting the climate](shared.md#setting-the-climate)); a change finishes the map again.
 - The layer tabs are Terrain, Satellite, Climate, Food and Heightmap.
