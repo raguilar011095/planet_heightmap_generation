@@ -37,14 +37,14 @@ the **World** section — folded to a one-line summary once a history is buildin
 it always did, so a link shared before builds its world again), starting continent size,
 history length, ending and **Quality** (Fast 20K plates / 160K terrain · Balanced 40K / 160K · Best 80K / 640K · Custom,
 which shows the two resolutions), with Build this world and **Load planet…** (a planet file saved from the Export panel —
-or drop one anywhere on the page) — then **Climate** (`js/view/climate-panel.js`, every tool's: its settings become the climate's options — `greenhouseWm2`, `precipScale`, `tiltDeg`, `sunlight`, `eccentricity`, `closestMonth`, `startFrozen` — for the preview climate and Add detail alike; a change is worked out at once and shown on the climate maps, over a detailed moment's own until it is detailed again; a moment keeps its `climateKey` and the `CLIMATE_VERSION` it was made with, raised in `js/climate/config.js` when the climate changes enough to draw another planet), then the **context card**, and **Stats**. The view's
+or drop one anywhere on the page) — then **Climate** (`js/view/climate-panel.js`, every tool's: its settings become the climate's options — `greenhouseWm2`, `precipScale`, `tiltDeg`, `sunlight`, `eccentricity`, `closestMonth`, `startFrozen` — for the preview climate and Add detail alike; a change is worked out at once and shown on the climate maps, over a detailed moment's own until it is detailed again, each land pixel of its picture given the new climate by its own height (`js/evolution/climate-raster.js`, by the climate worker and its helpers); a moment keeps its `climateKey` and the `CLIMATE_VERSION` it was made with, raised in `js/climate/config.js` when the climate changes enough to draw another planet), then the **context card**, and **Stats**. The view's
 settings sit in the **view strip** above the layer tabs, folded behind the arrow at their left (`js/view-strip.js`, shared with Generate and Import): Globe |
 Map, the map's projection and centre, auto-rotate, grid, terrain colours, hillshade, and on a detailed moment the
 rivers (Rivers & Lakes, By Regime, density); on a phone at the top of the bottom sheet. The map zooms and pans as Generate's
 does (`js/app/globe-view.js`): the wheel zooms toward the pointer (out to half the whole map's size, in to 20×, eased as the globe's zoom), a drag pans, two
 fingers pinch; the equirectangular map runs on east and west without end; the whole map comes back on changing its shape. Playback speed is on the timeline. The context card names the moment shown, a **Preview** or
-**Detailed** badge, and the one thing to do next — **Add detail** (with its Detail level), **Cancel** while it runs, or
-**Export** — its button mirrored on the timeline, beside the moment; on the detailed moment it holds the rivers' options,
+**Detailed** badge, and the one thing to do next — **Add detail** (with its Detail level), **Cancel** while it runs, **Update the land**
+once the climate or the Detail was changed since, or **Export** — its button mirrored on the timeline, beside the moment; on the detailed moment it holds the rivers' options,
 elsewhere a note that adding detail replaces it, with a link back to it; **Extend history** once the history has reached its end.
 The timeline is play, scrub and the time, with the badge (no Live button: its rail shades the time computed so far,
 scrubbable while the rest fills in). On a phone the collapsed bottom sheet shows the moment and what is going on in a

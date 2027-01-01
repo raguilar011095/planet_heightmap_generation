@@ -31,9 +31,13 @@ building) holds its settings, with **Build this world** and **Load planet…**:
 **Climate** has its own section, the same on every tool: a climate to start from, then temperature, rain, seasons, the sun
 and the orbit (see [Setting the climate](shared.md#setting-the-climate)). **Change climate…**, beside the Climate tab's
 layers, opens it. It changes the climate only, never the history or the land. A change is worked out at once (5–10
-seconds) for the moment on screen and shown on the climate maps. A detailed moment keeps its own rivers, ice, Satellite
-and Food views, sculpted by the climate it was made with; **Add detail again with the new climate** brings those along. A
-planet file detailed with an earlier version's climate opens as it was saved, and offers today's the same way. The
+seconds) for the moment on screen and shown on the climate maps; on a detailed moment, at its own sharpness, on the land
+it has. That is all it takes to look at climates. What the climate carved and coloured (rivers, ice, Satellite, Geology,
+Food, and so the exports) stays the climate before's until **Update the land**, which adds the detail again (about 3
+minutes at 10M); the Climate section lists what is up to date, and the other views say so too.
+One button, under the planet and in the moment's card, always holds the next step: **Add detail**, **Cancel** while it
+runs, **Update the land** once the climate or the Detail is changed, else **Export**. A planet file detailed
+with an earlier version's climate opens as it was saved, with **See the new one** on the Climate tab. The
 settings are in the link (`greenhouse=`, `rain=`, `tilt=`, `sun=`, `orbit=`, `near=`, `frozen=`) and the planet file.
 
 ## Watch and scrub

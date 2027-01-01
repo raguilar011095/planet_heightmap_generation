@@ -212,7 +212,7 @@ export class LayerBar {
         $('mobileViewSwitch').value = layer;
         $('subBar').hidden = !CLIMATE_SUB.has(layer) && !SEASONAL_LAYERS.has(layer) && !geo && !farm;
         $('climateTabs').hidden = $('climateMore').hidden = !CLIMATE_SUB.has(layer);
-        $('climateAdjust').hidden = !CLIMATE_SUB.has(layer) && layer !== 'satellite';
+        $('climateAdjust').hidden = !CLIMATE_SUB.has(layer);
         $('geologyTabs').hidden = !geo;
         $('farmingTabs').hidden = !farm;
         $('season').hidden = !SEASONAL_LAYERS.has(layer);

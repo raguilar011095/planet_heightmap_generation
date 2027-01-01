@@ -157,6 +157,11 @@ export function mountClimatePanel(body, { summary = null, note = '', onInput = (
     </details>
     <p class="climate-words" id="climateWords" hidden></p>
     <div class="climate-result" id="climateResult" aria-live="polite" hidden></div>
+    <div class="climate-land" id="climateLand" hidden>
+        <div class="climate-land-row is-done"><b>Climate maps</b><span id="climateLandMaps"></span></div>
+        <div class="climate-land-row"><b id="climateLandWhat"></b><span>climate before</span></div>
+        <p>Found one you like? <b>Update the land</b>, the main button, brings the rest along (<span id="climateLandCost"></span>).</p>
+    </div>
     ${note ? `<div class="climate-hint">${note}</div>` : ''}`;
     const $ = (id) => body.querySelector(`#${id}`), s = { ...CLIMATE_EARTH }, controls = [...body.querySelectorAll('[data-climate]')];
     const ID = { temp: 'Tmp', rain: 'Prc', tilt: 'Tlt', sun: 'Sun', orbit: 'Orb' };
@@ -227,6 +232,16 @@ export function mountClimatePanel(body, { summary = null, note = '', onInput = (
             if (id === nowId && (!C || C === nowOf)) return;
             before = C && id === nowId ? now ?? before : null;
             now = climateFigures(C); nowOf = C; nowId = id; showResult();
+        },
+        /** A planet sculpted by another climate than the one set (Evolution's detailed moment): what follows the new climate
+         *  already, what does not, and what bringing it along costs (the page's main button does). null: nothing to say. {what, cost, busy} */
+        land(st) {
+            const el = $('climateLand');
+            el.hidden = !st;
+            if (!st) return;
+            $('climateLandMaps').textContent = st.busy ? 'working…' : 'up to date';
+            $('climateLandWhat').textContent = st.what;
+            $('climateLandCost').textContent = st.cost;
         },
         busy(on) { if (on !== busy) { busy = on; showResult(); } },
     };

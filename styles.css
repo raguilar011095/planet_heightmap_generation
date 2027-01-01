@@ -317,11 +317,19 @@ body { background: var(--ui-page); overflow: hidden; font-family: var(--font-ui)
 .climate-result thead th { font-weight: 600; font-size: 11.5px; color: var(--muted); }
 .climate-result td, .climate-result thead th + th { text-align: right; padding-left: 8px; white-space: nowrap; }
 .climate-result.busy table { opacity: 0.45; }
+.climate-land { margin: 8px 0; contain: inline-size; font: 500 12.5px/1.4 var(--font-ui); color: var(--body); }
+.climate-land-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: var(--line-hair) solid var(--rule); }
+.climate-land-row b { font-weight: 600; color: var(--ink); }
+.climate-land-row span { flex: none; color: var(--muted); }
+.climate-land-row.is-done span { color: var(--ink); }
+.climate-land p { margin: 4px 0 8px; font: 400 14px/1.4 var(--font-text); color: var(--muted); }
 .climate-busy { font: 500 12.5px/1.5 var(--font-ui); color: var(--ink); }
 #climateAdjust {
     border: var(--line-hair) solid var(--accent); background: var(--surface); color: var(--accent); box-shadow: var(--shadow-card);
     border-radius: var(--radius-sm); min-height: 34px; font-weight: 600;
 }
+/* (the way to the Climate section: gone while it is open) */
+body:has(#ui:not(.collapsed) #climateSection[open]) #climateAdjust { display: none; }
 #climateAdjust:hover { background: var(--accent); color: var(--on-accent); }
 .import-expect {
     font-size: 11px; color: var(--ui-note); line-height: 1.5;
