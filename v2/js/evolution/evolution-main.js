@@ -665,7 +665,7 @@ async function finishMoment(again = null) {
         if (B !== b) return;
         const secs = (performance.now() - started) / 1000;
         // (one detailed moment: this one replaces the one before, now that it is done)
-        b.finishes.clear();
+        forgetDetail(b);
         b.finishes.set(frame, { cells, raster: res.raster, rivers: res.rivers, climate: res.climate, stats: res.stats, secs, climateKey: key, climateVersion: CLIMATE_VERSION, madeHere: true });
         b.detailPicked = false;
         b.finishOk = true;
@@ -681,7 +681,7 @@ async function finishMoment(again = null) {
         // (once: the moment kept in detail let go — it holds memory — and the finish tried again in a fresh worker, the old
         // one's memory gone with it)
         if (oom && !again && B === b) {
-            b.finishes.clear(); b.finishJob = null; dirty = true;
+            forgetDetail(b); b.finishJob = null; dirty = true;
             console.warn('[evolution] out of memory finishing: the detailed moment kept and the old worker let go, trying again');
             setTimeout(() => finishMoment(frame), 300);
             return;
@@ -827,7 +827,11 @@ const exportPanel = initEvolutionExport({
 // ── the climate (step D): calculated on request for the moment shown, kept per moment while the history is open ──
 // (while the settings' new climate is worked out, the one before it stays in view)
 const lastClimateOf = frame => { const e = B?.climates.get(frame); return e && e.tMesh === B.tMesh ? e.data : null; };
-const climateOf = frame => { const e = B?.climates.get(frame); return e && e.tMesh === B.tMesh && e.key === climateKey() ? e.data : null; };
+// (for a detailed moment, only one worked out for it as it is now: an earlier one — from before its detail was done — has none
+// of its land, and is worked out again)
+const climateOf = frame => { const e = B?.climates.get(frame), fin = B?.finishes.get(frame); return e && e.tMesh === B.tMesh && e.key === climateKey() && (!fin || e.land === fin) ? e.data : null; };
+/** The detailed moment is let go or replaced: the climates given to its land let it go too (it is hundreds of MB). */
+const forgetDetail = b => { b.finishes.clear(); b.autoClimate?.clear(); for (const e of b.climates.values()) { e.land = e.fin = null; delete e.data.raster; } };
 // Preview climates are kept while the history is open, within a memory budget: each holds the 1° grid's fields
 // (≈ 9.5 MB) and ≈ 13 bytes per terrain cell. Any made for other settings or another terrain mesh go at once, then the
 // oldest — so scrubbing through many moments on the Climate tab no longer fills a phone's memory.
@@ -864,7 +868,7 @@ async function calculateClimate() {
         const fin = b.finishes.get(frame) ?? null;
         const data = await climate.compute(tMesh, T.heightKm, climateOptions(), fin && landOf(fin));
         if (B !== b) return;
-        keepClimate(b, frame, { tMesh, data, key, land: data.raster ? fin : null });
+        if ((b.finishes.get(frame) ?? null) === fin) keepClimate(b, frame, { tMesh, data, key, land: fin });      // (else its detail was done meanwhile: again, for that)
         if (b.problem?.startsWith('Could not work out the climate')) b.problem = null;
         const secs = (performance.now() - started) / 1000;
         console.info(`[evolution] climate for ${frame.time.toFixed(0)} Myr: ${(data.ms / 1000).toFixed(2)} s in the worker, ${secs.toFixed(2)} s in all`);
@@ -880,11 +884,13 @@ async function calculateClimate() {
 
 /** What the climate shaped when the moment was detailed, and only detailing it again brings along. */
 const LAND_VIEWS = 'Rivers, ice, Satellite, Geology, Food';
-/** The detailed moment is to be detailed again: for the climate set since, or at another detail picked for it. */
-const needsUpdate = fin => climateStale(fin) || (!!B?.detailPicked && Number($('finishCells').value) !== fin.cells);
+/** The detailed moment is to be detailed again: for the climate set since, at another detail picked for it, or for
+ *  the rocks a file's moment was detailed without. */
+const needsUpdate = fin => climateStale(fin) || (!fin.raster.geology && !fin.madeHere && !B?.noGeology) || (!!B?.detailPicked && Number($('finishCells').value) !== fin.cells);
 /** What that costs: from how long this moment took if it was made here (a file's may be another computer's), else a
  *  desktop's usual; at the detail picked. */
 function updateWords(fin) {
+    if (IS_TOUCH && !fin.madeHere) return 'a few minutes';              // (a phone's pace is known once it has detailed one)
     const cells = Number($('finishCells').value), usual = n => 15 + 17e-6 * n, secs = usual(cells) * (fin.madeHere ? fin.secs / usual(fin.cells) : 1);
     return secs < 50 ? 'under a minute' : `about ${Math.max(1, Math.round(secs / 60))} min`;
 }
@@ -894,8 +900,9 @@ function updateClimateUi() {
     const b = B, frame = painted, have = frame ? climateOf(frame) : null, job = b?.climateJob;
     const fin = frame && b ? b.finishes.get(frame) : null;
     // (the Climate tab works the climate out by itself — about a second — for the moment paused on; a finished moment brings
-    // its own. Once per moment and terrain detail: a failure is not retried in a loop)
-    if (b && CLIMATE_SUB.has(view.layer) && frame && !playing && !have && (!fin?.climate || climateStale(fin)) && !job && !b.finishJob && paintedMesh === b.tMesh) {
+    // its own. Once per moment and terrain detail: a failure is not retried in a loop. While detail is being added only a
+    // climate just asked for, and not on a small device)
+    if (b && CLIMATE_SUB.has(view.layer) && frame && !playing && !have && (!fin?.climate || climateStale(fin)) && !job && (!b.finishJob || (b.newClimate && !SMALL_DEVICE)) && paintedMesh === b.tMesh) {
         const key = `${frame.time}|${b.terrainCells}|${climateKey()}`;
         if (!(b.autoClimate ??= new Set()).has(key)) { b.autoClimate.add(key); setTimeout(() => calculateClimate(), 0); }
     }
@@ -910,11 +917,11 @@ function updateClimateUi() {
     } else if (frame && (view.layer === 'satellite' || GEOLOGY_LAYERS.has(view.layer) || FARMING_LAYERS.has(view.layer)) && !shown) {
         const fjob = b.finishJob, again = !!fin && GEOLOGY_LAYERS.has(view.layer);
         const what = view.layer === 'satellite' ? 'Satellite view comes' : GEOLOGY_LAYERS.has(view.layer) ? 'Geology views come' : 'Food views come';
-        text = fjob ? `Adding detail to ${fjob.frame.time.toFixed(0)} Myr…` : again ? `${t} Myr was detailed before its geology was — pick another Detail and update the land to see it`
+        text = fjob ? `Adding detail to ${fjob.frame.time.toFixed(0)} Myr…` : again ? `${t} Myr was detailed before its geology was: press Update the land to see it`
             : `The ${what} with detail: press Add detail to see ${view.layer === 'satellite' ? 'it' : 'them'}`;
     } else if (frame && CLIMATE_SUB.has(view.layer) && !have && (!shown || job)) {
         text = job && (shown || lastClimateOf(frame)) ? 'Working out the new climate…' : job ? `Working out the climate of ${job.frame.time.toFixed(0)} Myr…` : playing ? 'Pause on a moment to see its climate' : `No climate for ${t} Myr`;
-        act = job || playing ? null : 'Try again';
+        act = job || playing ? null : b.finishJob ? 'Work it out now' : 'Try again';
     } else if (shown && CLIMATE_SUB.has(view.layer) && !job && !playing && !climateStale(fin) && (fin.climateVersion ?? 1) !== CLIMATE_VERSION) {
         text = 'This is the climate it was saved with, an earlier version’s'; act = 'See the new one';
     }

@@ -90,7 +90,7 @@ function climateChanged() {
 /** `keepView`: what is shown stays until the new one is done (another climate on the same ground). */
 async function finish(w, { keepView = false } = {}) {
     finisher.cancel();
-    const started = performance.now(), shares = new Map(FINISH_STAGES);
+    const key = climatePanel.key, started = performance.now(), shares = new Map(FINISH_STAGES);
     if (!keepView) w.fin = null;
     w.problem = null; w.finishing = { stage: 'starting', share: 0 }; updateChip();
     let before = 0;
@@ -100,6 +100,7 @@ async function finish(w, { keepView = false } = {}) {
         const res = await finisher.finish({ ...w.finishJob, mesh: w.meshArrays, cells: w.n, width: finishWidth(w.n), climateOptions: climateOptions() }, { onStage, onProgress, keep: false });
         if (world !== w) return;
         w.fin = { cells: w.n, raster: res.raster, rivers: res.rivers, climate: res.climate, stats: res.stats };
+        w.climateKey = key;
         console.info(`[import] finished in ${((performance.now() - started) / 1000).toFixed(1)} s`);
     } catch (err) {
         if (err.name === 'AbortError' || world !== w) return;
@@ -200,8 +201,10 @@ reapplyBtn.addEventListener('click', () => {
 });
 
 // ── the export: Evolution's panel and maps, from the finished heightmap ──
+/** The world's maps are those of the climate set now (not while a new one is worked out: the maps in view are still the one before's). */
+const mapsReady = () => !!world?.fin && !world.finishing && world.climateKey === climatePanel.key;
 const exportPanel = initEvolutionExport({
-    moment: () => (world?.fin ? { frame: { time: 0 }, fin: world.fin, seed: 'import', cloudSeed: world.seed } : null),
+    moment: () => (mapsReady() ? { frame: { time: 0 }, fin: world.fin, seed: 'import', cloudSeed: world.seed } : null),
     look: () => ({ lut: heightLutOf(view.palette), exaggeration: pv.SHADING.exaggeration, water: view.water, riverQ: view.riverQ, byRegime: view.byRegime, deposit: view.deposit }),
     centerLon: () => view.centerLon, projection: () => (view.mode === 'map' ? { id: view.projection, opts: view.projOpts } : null), isTouch: IS_TOUCH,
     fine: (fin, _seed, W, onProgress) => pv.detail.window(fin, world.seed, { W, x0: 0, y0: 0, w: W, h: W >> 1 }, null, onProgress),
@@ -209,7 +212,7 @@ const exportPanel = initEvolutionExport({
     names: (ctx, opts) => { const c = Math.round(opts.centerLon || 0); return { start: ['orogen', 'import'], end: [c ? `c${Math.abs(c)}${c > 0 ? 'E' : 'W'}` : null] }; },
     about: () => ({ page: 'Import', planet: 'an imported heightmap', link: null }) });
 $('exportBtn').addEventListener('click', () => {
-    if (world?.fin) { exportPanel.open(); return; }
-    pv.hover([world?.finishing ? `The maps are ready once the heightmap is finished — ${Math.round(100 * world.finishing.share)} %` : 'The maps are ready once the heightmap is finished']);
+    if (mapsReady()) { exportPanel.open(); return; }
+    pv.hover([world?.finishing ? `The maps are ready once the heightmap is finished — ${Math.round(100 * world.finishing.share)} %` : world?.problem ? 'The heightmap could not be finished: try again from the Climate tab' : 'The maps are ready once the heightmap is finished']);
     setTimeout(() => pv.hover(null), 2500);
 });

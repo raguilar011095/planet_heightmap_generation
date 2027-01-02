@@ -145,7 +145,7 @@ function climateChanged() {
 async function finish(w, { keepView = false } = {}) {
     if (!w.finishJob) return;
     finisher.cancel();
-    const started = performance.now(), job = w.finishJob, shares = new Map(FINISH_STAGES);
+    const key = climatePanel.key, started = performance.now(), job = w.finishJob, shares = new Map(FINISH_STAGES);
     if (!keepView) w.fin = null;
     w.problem = null; w.finishing = { stage: 'starting', share: 0 }; updateChip();
     let before = 0;
@@ -155,7 +155,7 @@ async function finish(w, { keepView = false } = {}) {
         const res = await finisher.finish({ ...job, mesh: w.meshArrays, cells: w.n, width: finishWidth(w.n), climateOptions: climateOptions() }, { onStage, onProgress, keep: false });
         if (world !== w) return;
         w.fin = { cells: w.n, raster: res.raster, rivers: res.rivers, climate: res.climate, stats: res.stats };
-        w.climateKey = climatePanel.key;
+        w.climateKey = key;
         console.info(`[generate] finished in ${((performance.now() - started) / 1000).toFixed(1)} s`, Object.fromEntries(Object.entries(res.ms).map(([k, v]) => [k, +(v / 1000).toFixed(2)])));
     } catch (err) {
         if (err.name === 'AbortError' || world !== w) return;
@@ -392,8 +392,10 @@ function producePlates(rctx, job) {
     const W = rctx.W, H = W >> 1, shift = rollShift(W, rctx.look.centerLon), colour = job.variant === 'colour';
     return { kind: colour ? 'rgba' : 'gray8', W, H, data: rollRows(platesMap(world, W, colour ? 'rgba' : 'id'), W, H, colour ? 4 : 1, shift) };
 }
+/** The world's maps are those of the climate set now (not while a new one is worked out: the maps in view are still the one before's). */
+const mapsReady = () => !!world?.fin && !world.finishing && world.climateKey === climatePanel.key;
 const exportPanel = initEvolutionExport({
-    moment: () => (world?.fin ? { frame: world.story, fin: world.fin, seed: code(), cloudSeed: world.seed } : null),
+    moment: () => (mapsReady() ? { frame: world.story, fin: world.fin, seed: code(), cloudSeed: world.seed } : null),
     look: () => ({ lut: heightLutOf(view.palette), exaggeration: pv.SHADING.exaggeration, water: view.water, riverQ: view.riverQ, byRegime: view.byRegime, deposit: view.deposit }),
     centerLon: () => view.centerLon, projection: () => (view.mode === 'map' ? { id: view.projection, opts: view.projOpts } : null), isTouch: IS_TOUCH,
     fine: (fin, _seed, W, onProgress) => pv.detail.window(fin, world.seed, { W, x0: 0, y0: 0, w: W, h: W >> 1 }, null, onProgress),
@@ -401,9 +403,9 @@ const exportPanel = initEvolutionExport({
     names: (ctx, opts) => { const c = Math.round(opts.centerLon || 0); return { start: ['orogen', ctx.seed], end: [c ? `c${Math.abs(c)}${c > 0 ? 'E' : 'W'}` : null] }; },
     about: (ctx) => ({ page: 'Generate', planet: `planet code ${ctx.seed}`, link: `https://orogen.studio/generate#${ctx.seed}` }) });
 $('exportBtn').addEventListener('click', () => {
-    if (world?.fin) { exportPanel.open(); return; }
+    if (mapsReady()) { exportPanel.open(); return; }
     // (the maps come from the finished world: a few seconds after the planet)
-    pv.hover([world?.finishing ? `The maps are ready once the planet is finished — ${Math.round(100 * world.finishing.share)} %` : 'The maps are ready once the planet is finished']);
+    pv.hover([world?.finishing ? `The maps are ready once the planet is finished — ${Math.round(100 * world.finishing.share)} %` : world?.problem ? 'The planet could not be finished: try again from the Climate tab' : 'The maps are ready once the planet is finished']);
     setTimeout(() => pv.hover(null), 2500);
 });
 
