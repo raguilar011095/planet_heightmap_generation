@@ -216,6 +216,7 @@ export function mountClimatePanel(body, { summary = null, note = '', onInput = (
         timer = setTimeout(() => { const key = climateKeyOf(s); if (key === told) return; told = key; onChange({ ...s }); }, 250);
     }
     show();
+    focusOnPhones(body.closest('details'));
     return {
         get settings() { return { ...s }; },
         get key() { return climateKeyOf(s); },
@@ -247,6 +248,18 @@ export function mountClimatePanel(body, { summary = null, note = '', onInput = (
     };
 }
 
+/** On a phone the open Climate section is a short sheet of its own (#ui.climate-focus: its stylesheet, and js/open-area.js), the
+ *  planet in view above it: until the section is folded, or the sheet closed — opened again by its handle, it is whole. */
+function focusOnPhones(section) {
+    const ui = document.getElementById('ui');
+    if (!ui || !section) return;
+    section.addEventListener('toggle', () => { if (!section.open) ui.classList.remove('climate-focus'); else if (!ui.classList.contains('collapsed')) ui.classList.add('climate-focus'); });
+    new MutationObserver(() => {
+        // (once it has slid down: it would change height on the way)
+        if (ui.classList.contains('collapsed') && ui.classList.contains('climate-focus')) setTimeout(() => { if (ui.classList.contains('collapsed')) ui.classList.remove('climate-focus'); }, 400);
+    }).observe(ui, { attributes: true, attributeFilter: ['class'] });
+}
+
 /** Open the Climate section in the side panel, and bring it into view (the layer bar's Change climate). */
 export function openClimateSection() {
     const ui = document.getElementById('ui'), section = document.getElementById('climateSection');
@@ -256,6 +269,7 @@ export function openClimateSection() {
         if (matchMedia('(max-width: 768px)').matches) ui.classList.remove('collapsed'); else document.getElementById('sidebarToggle')?.click();
     }
     section.open = true;
+    ui.classList.add('climate-focus');                          // (a phone's short sheet: focusOnPhones)
     requestAnimationFrame(() => {
         section.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         section.classList.remove('called'); void section.offsetWidth; section.classList.add('called');

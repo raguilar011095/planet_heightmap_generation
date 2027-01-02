@@ -73,7 +73,7 @@ export class PlanetView {
         // (the globe and the map placed beside the panel: centred on the window with room to spare, on the open area when
         // room is short, js/open-area.js)
         this.globe.setOpenArea(openLeft(), openShift());
-        onOpenArea((left, shift) => this.globe.setOpenArea(left, shift));
+        onOpenArea((left, shift, rise, squeeze) => this.globe.setOpenArea(left, shift, rise, squeeze));
         planetWidthFrom(left => this.globe.planetWidth(left));
         // (the band a flat map is fitted in, js/map-band.js: below the layer tabs and their rows, above what the page keeps
         // under the planet — `band.below`: Evolution's timeline, Generate's hint — its frame's numerals at the sides; and
@@ -432,7 +432,7 @@ export class PlanetView {
         if (tiles.fin && kept !== tiles.fin) { tiles.reset(); layers.clear(); }   // (that moment is gone: its tiles too)
         if (!fin || !DetailService.can(fin) || !this.patchLayer(view.layer)) { layers.hide(); return; }
         const mv = globe.mapView, sig = view.mode === 'map' ? `m|${mv?.zoom}|${mv?.panX}|${mv?.panY}|${view.centerLon}|${view.projection}|${ui.map.clientWidth}|${ui.map.clientHeight}`
-            : `${globe.camera.position.toArray().map(v => v.toFixed(4)).join()}|${ui.canvas.clientWidth}|${ui.canvas.clientHeight}`;
+            : `${globe.camera.position.toArray().map(v => v.toFixed(4)).join()}|${ui.canvas.clientWidth}|${ui.canvas.clientHeight}|${globe.openRise || 0}|${globe.openSqueeze || 1}`;
         if ((sig !== this.viewSig || fin !== tiles.fin) && now - this.wantedAt >= PATCH_EVERY_MS) {
             this.viewSig = sig; this.wantedAt = now;
             if (fin !== tiles.fin) layers.clear();

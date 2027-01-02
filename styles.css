@@ -1010,7 +1010,7 @@ body.edits-pending #hoverInfo { bottom: 112px; }
 }
 .build-overlay-inner {
     display: flex; flex-direction: column; align-items: center;
-    transform: translateX(var(--open-shift, 0px));   /* (with the planet, js/open-area.js) */
+    transform: translate(var(--open-shift, 0px), calc(-1 * var(--open-rise, 0px)));   /* (with the planet, js/open-area.js) */
 }
 /* the spinner is the mark: its three stripes still, its ring turning (an arc running round a faint track) */
 .build-overlay-spinner { width: 60px; height: 60px; }
@@ -1384,6 +1384,22 @@ body.edits-pending #hoverInfo { bottom: 112px; }
         transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1);
         will-change: transform;
     }
+    /* (the Climate section's own short sheet, the planet in view above it: v2/js/view/climate-panel.js, js/open-area.js) */
+    #ui.climate-focus { max-height: 46vh; padding-bottom: 8px; }
+    #ui.climate-focus #sidebarHeader, #ui.climate-focus #sidebarContent > :not(#climateSection) { display: none; }
+    body:has(#ui.climate-focus:not(.collapsed)) .legend-card { display: none; }
+    .climate-focus .climate-panel .cg { margin-bottom: 4px; }
+    .climate-focus .climate-panel .slider-hint { display: none; }
+    .climate-focus .climate-result { margin: 4px 0 0; padding: 6px 10px; }
+    /* (what came of it in one row: each figure before → now) */
+    .climate-focus .climate-result thead { display: none; }
+    .climate-focus .climate-result tbody { display: flex; justify-content: space-between; gap: 8px; }
+    .climate-focus .climate-result tr { display: block; white-space: nowrap; }
+    .climate-focus .climate-result th { display: block; font-size: 11px; color: var(--muted); }
+    .climate-focus .climate-result td { padding: 0; }
+    .climate-focus .climate-result td:not(:last-child)::after { content: ' → '; white-space: pre; }
+    .climate-focus .climate-busy { font-size: 11px; }
+    .climate-focus .climate-busy:has(+ table) { display: none; }        /* (said over the planet, and the figures dimmed) */
     #ui.collapsed {
         transform: translateY(calc(100% - 60px));
         padding: 10px 20px 20px;
