@@ -45,8 +45,8 @@ export function erosionAt(F, cfg) {
     return { m, kMul: F.erosionPivotKm2 ** (cfg.carveM - m), dissectKm: at(L.dissectKm), creepKm: at(L.creepKm), crestHardness: at(L.crestHardness) };
 }
 
-/** The stages, in order, with their rough share of the time (for the progress bar). */
-export const STAGES = [['mesh', 0.12], ['surface', 0.18], ['climate', 0.1], ['bedrock', 0.03], ['rivers', 0.2], ['sediment', 0.06], ['hillslopes', 0.05], ['ice age', 0.08], ['wind', 0.05], ['sea', 0.02], ['water', 0.05], ['detail', 0.02], ['geology', 0.03], ['final climate', 0.03], ['deposits', 0.04], ['farming', 0.02], ['picture', 0.09]];
+/** The stages, in order, with their rough share of the time (for the progress bar; they sum to 1: measured at 10M, 2027-01). */
+export const STAGES = [['mesh', 0.05], ['surface', 0.16], ['climate', 0.06], ['bedrock', 0.03], ['rivers', 0.13], ['sediment', 0.015], ['hillslopes', 0.005], ['ice age', 0.015], ['wind', 0.02], ['sea', 0.025], ['water', 0.09], ['detail', 0.01], ['geology', 0.045], ['final climate', 0.165], ['deposits', 0.09], ['farming', 0.02], ['picture', 0.07]];
 
 /**
  * The terrain config the finish's surface is drawn with: the carving's inputs at the finish's erosion strength (its stream
@@ -104,7 +104,7 @@ export async function finishPlanet({ frame, simMesh, seed, cells, pool = null, c
 
     // ── the climate, on this surface ──
     onStage('climate');
-    // (climateOptions: the page's Greenhouse and Precipitation — greenhouseWm2, precipScale)
+    // (climateOptions: the page's Climate panel's — view/climate-panel.js climateOptionsOf)
     let res = planetClimate({ xyz: mesh.xyz, elevKm: z, axes: 'z-up' }, climateOptions);
     const { koppen, tAnnual: tAnn, pAnnual: pAnn, lat, lon } = res.cell, G = res.grid.size;
     for (let c = 0; c < n; c++) if (pAnn[c] > F.rainMaxMm) pAnn[c] = F.rainMaxMm;     // (the climate's rare wet hotspots)
@@ -315,7 +315,7 @@ export async function finishPlanet({ frame, simMesh, seed, cells, pool = null, c
     // mean land height)
     const relief = COVER.fullLapse ? (1 - CORE_DEFAULTS.terrainRelief) * gamma : 0, hLand = gridClimate.surface.meanLandKm, T12c = new Float64Array(12);
     // (and its measures beyond Köppen — cell-stats.js, one byte each — from the climate's own twelve months)
-    const cellStats = cellStatsCollector(n, c => lat[c] * Math.PI / 180, { bytes: true });
+    const cellStats = cellStatsCollector(n, c => lat[c] * Math.PI / 180, { bytes: true, climateOptions });
     // (and the deposits' climate tests: bauxite, laterites, salt, peat, enriched copper — geology/deposits.js)
     const clim = geo ? climateTestArrays(n) : null;
     // (and the farming's parts the months decide — its growing season, what the climate makes of the soil — from the

@@ -70,11 +70,10 @@ for (const [name, dir, sea, coast] of CURRENTS) {
     const aN = box(sea, (c, j) => (lf[c] < 0.1 && sstO[c] === sstO[c] ? sstN[c] - seaRowN[j] : NaN));
     const aO = box(sea, (c, j) => (lf[c] < 0.1 ? sstO[c] - seaRowO[j] : NaN));
     const q = box(sea, (c) => (lf[c] < 0.1 ? O.qflux[c] : NaN)), v = box(sea, (c) => (lf[c] < 0.1 ? 100 * O.v[c] : NaN));
-    const carr = O.carried ? box(sea, (c) => (lf[c] < 0.1 ? O.carried[c] : NaN)) : NaN;
     const lN = coast ? box(coast, (c, j) => (lf[c] >= 0.5 && tlO[c] === tlO[c] ? tlN[c] - landRowN[j] : NaN)) : NaN;
     const lO = coast ? box(coast, (c, j) => (lf[c] >= 0.5 ? tlO[c] - landRowO[j] : NaN)) : NaN;
     const rN = box(coast, (c, j) => (lf[c] >= 0.5 && prO[c] === prO[c] ? Math.log(prN[c] / rainRowN[j]) : NaN)), rO = box(coast, (c, j) => (lf[c] >= 0.5 && prO[c] === prO[c] ? Math.log(prO[c] / rainRowO[j]) : NaN));
-    console.log(`  ${(dir > 0 ? '↑ ' : '↓ ') + name.padEnd(18)} sea ${f(aN)} /${f(aO)}   heat ${f(q, 0)}   v ${f(v, 1)}  carried ${f(carr)}   coast ${f(lN)} /${f(lO)}   rain ×${Math.exp(rN).toFixed(2)} / ×${Math.exp(rO).toFixed(2)}`);
+    console.log(`  ${(dir > 0 ? '↑ ' : '↓ ') + name.padEnd(18)} sea ${f(aN)} /${f(aO)}   heat ${f(q, 0)}   v ${f(v, 1)}   coast ${f(lN)} /${f(lO)}   rain ×${Math.exp(rN).toFixed(2)} / ×${Math.exp(rO).toFixed(2)}`);
     rsN += dir * rN; rsO += dir * rO;
     sN += dir * aN; sO += dir * aO; if (lN === lN) { cN += dir * lN; cO += dir * lO; k++; }
 }

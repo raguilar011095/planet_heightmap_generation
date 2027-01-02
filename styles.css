@@ -287,6 +287,50 @@ body { background: var(--ui-page); overflow: hidden; font-family: var(--font-ui)
     font-size: 11px; color: var(--ui-hint); line-height: 1.4;
     margin-bottom: 8px;
 }
+/* the Climate section (v2/js/view/climate-panel.js): its settings in a line while folded; the words on what they make; what
+   came of them, now and before */
+.section-sum {
+    margin-left: auto; min-width: 0; contain: inline-size; flex: 1 1 auto; text-align: right;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 500 12px/1.2 var(--font-ui); text-transform: none; letter-spacing: 0; color: var(--muted);
+}
+.section[open] .section-sum { visibility: hidden; }
+#climateSection summary .section-sum + * { margin-left: 0; }
+#climateSection { scroll-margin-top: 8px; border-radius: var(--radius-sm); }
+@keyframes climate-called { from { background: var(--l-tint); } to { background: transparent; } }
+#climateSection.called { animation: climate-called 1.6s ease-out; }
+.climate-panel .v { font-size: 16px; }
+.climate-panel .climate-hint { font-size: 12px; margin: 8px 0 4px; contain: inline-size; }
+.climate-more { margin: 2px 0 8px; }
+.climate-more > summary {
+    display: list-item; list-style: disclosure-closed inside; border: 0; padding: 6px 0; min-height: 0;
+    font: 600 13px/1.3 var(--font-ui); color: var(--l-ink, var(--ink)); cursor: pointer;
+}
+.climate-more[open] > summary { list-style-type: disclosure-open; }
+.climate-more > summary::before, .climate-more > summary::after { content: none !important; }
+.climate-more .toggle-label { margin-top: 8px; font: 400 15px/1.3 var(--font-text); color: var(--body); }
+.climate-words { margin: 4px 0 8px; font: 400 14px/1.45 var(--font-text); color: var(--muted); contain: inline-size; }
+/* (in view while the sliders above it are moved: it stays at the panel's foot) */
+.climate-result { position: sticky; bottom: 0; z-index: 2; margin: 8px 0; padding: 8px 10px; border-radius: var(--radius-sm); background: linear-gradient(var(--l-tint), var(--l-tint)), var(--surface); contain: inline-size; }
+.climate-result table { width: 100%; border-collapse: collapse; font: 500 12.5px/1.5 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--body); }
+.climate-result th { text-align: left; font-weight: 500; }
+.climate-result thead th { font-weight: 600; font-size: 11.5px; color: var(--muted); }
+.climate-result td, .climate-result thead th + th { text-align: right; padding-left: 8px; white-space: nowrap; }
+.climate-result.busy table { opacity: 0.45; }
+.climate-land { margin: 8px 0; contain: inline-size; font: 500 12.5px/1.4 var(--font-ui); color: var(--body); }
+.climate-land-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: var(--line-hair) solid var(--rule); }
+.climate-land-row b { font-weight: 600; color: var(--ink); }
+.climate-land-row span { flex: none; color: var(--muted); }
+.climate-land-row.is-done span { color: var(--ink); }
+.climate-land p { margin: 4px 0 8px; font: 400 14px/1.4 var(--font-text); color: var(--muted); }
+.climate-busy { font: 500 12.5px/1.5 var(--font-ui); color: var(--ink); }
+#climateAdjust {
+    border: var(--line-hair) solid var(--accent); background: var(--surface); color: var(--accent); box-shadow: var(--shadow-card);
+    border-radius: var(--radius-sm); min-height: 34px; font-weight: 600;
+}
+/* (the way to the Climate section: gone while it is open) */
+body:has(#ui:not(.collapsed) #climateSection[open]) #climateAdjust { display: none; }
+#climateAdjust:hover { background: var(--accent); color: var(--on-accent); }
 .import-expect {
     font-size: 11px; color: var(--ui-note); line-height: 1.5;
     background: var(--ui-select-08);
@@ -966,7 +1010,7 @@ body.edits-pending #hoverInfo { bottom: 112px; }
 }
 .build-overlay-inner {
     display: flex; flex-direction: column; align-items: center;
-    transform: translateX(var(--open-shift, 0px));   /* (with the planet, js/open-area.js) */
+    transform: translate(var(--open-shift, 0px), calc(-1 * var(--open-rise, 0px)));   /* (with the planet, js/open-area.js) */
 }
 /* the spinner is the mark: its three stripes still, its ring turning (an arc running round a faint track) */
 .build-overlay-spinner { width: 60px; height: 60px; }
@@ -1313,6 +1357,8 @@ body.edits-pending #hoverInfo { bottom: 112px; }
 /* ───── Mobile: tablets + phones ───── */
 @media (max-width: 768px) {
     :root { --nav-h: 47px; }                                  /* (the tabs a finger's height: 44 px above the rule) */
+    .climate-more .toggle-label, .climate-panel select, .climate-more > summary { min-height: var(--size-touch); }
+    .climate-more > summary { padding: 12px 0; }
     .section summary { min-height: var(--size-touch); }
     #topNav { padding: 0 8px; }
     .nav-logo { display: none; }
@@ -1338,6 +1384,22 @@ body.edits-pending #hoverInfo { bottom: 112px; }
         transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1);
         will-change: transform;
     }
+    /* (the Climate section's own short sheet, the planet in view above it: v2/js/view/climate-panel.js, js/open-area.js) */
+    #ui.climate-focus { max-height: 46vh; padding-bottom: 8px; }
+    #ui.climate-focus #sidebarHeader, #ui.climate-focus #sidebarContent > :not(#climateSection) { display: none; }
+    body:has(#ui.climate-focus:not(.collapsed)) .legend-card { display: none; }
+    .climate-focus .climate-panel .cg { margin-bottom: 4px; }
+    .climate-focus .climate-panel .slider-hint { display: none; }
+    .climate-focus .climate-result { margin: 4px 0 0; padding: 6px 10px; }
+    /* (what came of it in one row: each figure before → now) */
+    .climate-focus .climate-result thead { display: none; }
+    .climate-focus .climate-result tbody { display: flex; justify-content: space-between; gap: 8px; }
+    .climate-focus .climate-result tr { display: block; white-space: nowrap; }
+    .climate-focus .climate-result th { display: block; font-size: 11px; color: var(--muted); }
+    .climate-focus .climate-result td { padding: 0; }
+    .climate-focus .climate-result td:not(:last-child)::after { content: ' → '; white-space: pre; }
+    .climate-focus .climate-busy { font-size: 11px; }
+    .climate-focus .climate-busy:has(+ table) { display: none; }        /* (said over the planet, and the figures dimmed) */
     #ui.collapsed {
         transform: translateY(calc(100% - 60px));
         padding: 10px 20px 20px;
@@ -1468,8 +1530,11 @@ body.edits-pending #hoverInfo { bottom: 112px; }
        strip at the top of the bottom sheet */
     .layer-bar { top: calc(var(--nav-h) + 60px); max-width: calc(100vw - 32px); }   /* (under the list: its 44 px, 8 px either side; the window's width, the tabs being in the list) */
     .layer-bar .layer-row, .layer-bar #climateTabs, .layer-bar #climateMore { display: none !important; }
+    #climateAdjust { min-height: var(--size-touch); }
     .layer-subbar select { min-height: 44px; }
     .legend-card { top: calc(var(--nav-h) + 108px); bottom: auto; left: 8px; right: 8px; width: auto; max-height: 28vh; }
+    /* (a message under the layer's own button — Change climate, the season: the legend makes room for it) */
+    body:has(#climateChip:not([hidden])):has(#climateAdjust:not([hidden]), #season:not([hidden])) .legend-card { top: calc(var(--nav-h) + 172px); }
     .view-strip.in-sheet { font-size: 14px; }
     .view-strip.in-sheet select, .vs-seg button { min-height: 44px; font-size: 14px; }
     .vs-seg button { padding: 0 18px; }

@@ -48,7 +48,7 @@
             "Tectonic plate simulation with collision detection",
             "Rivers carved by the climate's own runoff, lakes, a last ice age with fjords and moraines, dunes and loess",
             "Seasonal climate simulation (year, January, July): pressure and winds, ocean currents and upwelling, sea ice and snow, rain and Köppen classification",
-            "Temperature and precipitation controls worked through the climate physics",
+            "Climate controls worked through the physics: temperature, rain, axial tilt, sunlight and orbit shape, with ready-made climates from an ice age to a planet tipped on its side",
             "Hotspot volcanism with island chains",
             "Interactive plate editing",
             "Bring your own map: an equirectangular heightmap (drawn, real or from another tool) run through the full seasonal climate: winds, rain, temperature, Köppen climate zones, rivers and lakes, the satellite view and food",
@@ -164,7 +164,7 @@
             <li>Interactive plate editing — select multiple plates for batch land/ocean toggling with visual preview before rebuild</li>
             <li>Your own map's climate — bring an equirectangular B&amp;W heightmap (of a map you drew, of Earth or Mars, or from another tool) and see its winds, rain, temperatures and K&ouml;ppen climate zones, its rivers and lakes, a satellite view with clouds and what its land could grow</li>
             <li>Evolution — watch a planet's continents rift, drift and collide over a billion years, then sculpt any moment in detail with rivers, glaciers, its own climate, a satellite view and a geology view: a rock-type map, ore, fuel, mineral and gem deposits built from that history — each district with the story of how it formed — what each technological age could mine, and exports of them all (maps, richness masks, GeoJSON, a resource atlas) — and a food view (what its land could grow, what each place would live on most, and whether its people would farm, herd or gather); and save the planet as a file to open again later</li>
-            <li>Temperature and precipitation controls that work through the climate: cool a planet and its ice spreads, warm it and it grows wetter</li>
+            <li>Climate controls that work through the physics — temperature, rain, axial tilt, sunlight and the shape of the orbit: cool a planet and its ice spreads, tip it over and its poles get more sun than its equator</li>
             <li>Multiple visualization modes: terrain with rivers and lakes, a satellite view with clouds in summer and winter, climate, geology, food, heightmap and plates</li>
             <li>Detailed layers for the climate and the world's past — pressure and wind, ocean currents, upwelling, sea ice, temperature, precipitation, aridity, growing season and more, for the year, January or July</li>
             <li>Map export up to 16,384px wide: every map as colour or as 16-bit data on documented scales (heightmaps, hillshade, temperature, rain, winds, currents, ice, Köppen classes, rocks, deposits, food), in ten map projections, one PNG or a ZIP with a README</li>
@@ -283,21 +283,9 @@
                 <button id="reapplyBtn" title="Reapply terrain sculpting" disabled><span class="reapply-icon">&#x21bb;</span> Reapply</button>
             </div>
         </details>
-        <details class="section is-climate">
-            <summary>Climate <span class="tip" data-tip="The planet's temperature and water cycle, worked through the climate itself — changes apply on slider release, recomputing the climate (a few seconds)">?</span></summary>
-            <div class="section-body">
-                <div class="climate-hint">Changes apply on release — the climate is recomputed.</div>
-                <div class="cg">
-                    <label>Temperature <span class="tip" data-tip="Warms or cools the whole planet. The value is the change in the heat its air holds in, in W/m²: on an Earth-like planet −10 cools it about 8 °C and +10 warms it about 6 °C. Snow, sea ice and ice sheets amplify a cooling far more than a warming — past −20 the ice starts to run away, and by about −28 the whole planet freezes over. The winds, currents and rain follow: a warm world is wetter, a cold one drier">?</span> <span class="v" id="vTmp">±0 W/m²</span></label>
-                    <input type="range" id="sTmp" min="-30" max="30" value="0" step="2">
-                    <div class="slider-hint"><span>Icehouse</span><span>Hothouse</span></div>
-                </div>
-                <div class="cg">
-                    <label>Precipitation <span class="tip" data-tip="Speed up or slow down the planet's water cycle — more or less evaporation from its seas and land, so about this much more or less rain overall. Where it falls still follows the winds and mountains">?</span> <span class="v" id="vPrc">±0%</span></label>
-                    <input type="range" id="sPrc" min="-1" max="1" value="0" step="0.1">
-                    <div class="slider-hint"><span>Drier</span><span>Wetter</span></div>
-                </div>
-            </div>
+        <details class="section is-climate" id="climateSection">
+            <summary>Climate <span id="climateSummary" class="section-sum"></span></summary>
+            <div class="section-body" id="climatePanel"></div>
         </details>
         <details class="section is-rock" id="inspectSection">
             <summary>Inspect (advanced) <span class="tip" data-tip="The terrain's inner workings, stage by stage &mdash; what each geology and plate-physics pass built &mdash; to see why a planet looks as it does. The maps you'll want most are the tabs over the planet">?</span></summary>
@@ -348,6 +336,7 @@
                 <h3>Shape your world</h3>
                 <p>Use the <strong>Shape your world</strong> sliders to control detail, plates, continents, and roughness, then hit <strong>Build new world</strong>. The <strong>Detail</strong> slider only changes rendering resolution &mdash; continent shapes stay the same, so you can iterate quickly at low detail and crank it up when the planet looks good. Expand <strong>Terrain sculpting</strong> to fine-tune erosion and smoothing &mdash; these can be reapplied instantly with the <strong>&#x21bb;</strong> button.</p>
                 <p>The planet shows in seconds; a few seconds later its climate, rivers and lakes, ice age, rocks and food are worked out in the background, and the Satellite, Climate, Geology and Food views open.</p>
+                <p>Open <strong>Climate</strong> in the panel to change it: pick a climate to start from (an ice age, no seasons, tipped on its side), then adjust the sliders.</p>
             </div>
             <div class="tutorial-step" data-step="2">
                 <h3>Explore &amp; edit</h3>

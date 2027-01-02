@@ -54,6 +54,27 @@ const PREV5_RADICES = [21, 31, 21, 21, 21, 21, 21, 21, 21, 21, 51, 10, 117, 21, 
 // Previous4-gen radices for decoding 18-char codes (before continent variety/temp/precip)
 const PREV4_RADICES = [21, 21, 21, 21, 21, 21, 21, 51, 10, 117, 21, 2556];
 
+// The sun's and the orbit's settings (the Climate panel's: v2/js/view/climate-panel.js), only where they are not Earth's: a
+// third part, '-' + CLIMATE_LEN characters after the edits' (so 'code--xxxx' without edits). Every code without it — all
+// those shared before it — has Earth's.
+const CLIMATE_FIELDS = [['tilt', 0, 1, 91], ['sun', 80, 1, 41], ['orbit', 0, 5, 9], ['near', 0, 1, 12], ['frozen', 0, 1, 2]];
+const CLIMATE_DEFAULT = { tilt: 23, sun: 100, orbit: 0, near: 0, frozen: 0 };
+const CLIMATE_LEN = 4;
+function encodeClimate(c) {
+    if (!c || CLIMATE_FIELDS.every(([k]) => (c[k] ?? CLIMATE_DEFAULT[k]) === CLIMATE_DEFAULT[k])) return '';
+    let n = 0;
+    for (const [k, min, step, count] of CLIMATE_FIELDS) n = n * count + Math.max(0, Math.min(count - 1, Math.round(((c[k] ?? CLIMATE_DEFAULT[k]) - min) / step)));
+    return n.toString(36).padStart(CLIMATE_LEN, '0');
+}
+function decodeClimate(str) {
+    if (!str) return { ...CLIMATE_DEFAULT };
+    if (str.length !== CLIMATE_LEN) return null;
+    let n = parseInt(str, 36);
+    const out = {};
+    for (const [k, min, step, count] of [...CLIMATE_FIELDS].reverse()) { out[k] = min + step * (n % count); n = Math.floor(n / count); }
+    return n ? null : out;
+}
+
 function toIndex(value, slider) {
     return Math.round((value - slider.min) / slider.step);
 }
@@ -195,9 +216,10 @@ function decodeFormat(packed, config, toggleStr) {
  * @param {number} precipitationOffset - Precipitation offset (-1–1, step 0.1)
  * @param {number} landCoverage - Land Coverage (0–1, step 0.05)
  * @param {number[]} [toggledIndices=[]] - Sorted array of toggled plate indices
- * @returns {string} base36 code (22 chars without edits, 22 + '-' + 2*k with k edits)
+ * @param {{tilt, sun, orbit, near, frozen}} [climate] - the sun's and the orbit's settings (added only where not Earth's)
+ * @returns {string} base36 code (22 chars without edits, 22 + '-' + 2*k with k edits; then '-' + 4 for another sun or orbit)
  */
-export function encodePlanetCode(seed, N, jitter, P, numContinents, roughness, terrainWarp, smoothing, glacialErosion, hydraulicErosion, thermalErosion, ridgeSharpening, soilCreep, continentSizeVariety, greenhouse, precipitationOffset, landCoverage, toggledIndices = []) {
+export function encodePlanetCode(seed, N, jitter, P, numContinents, roughness, terrainWarp, smoothing, glacialErosion, hydraulicErosion, thermalErosion, ridgeSharpening, soilCreep, continentSizeVariety, greenhouse, precipitationOffset, landCoverage, toggledIndices = [], climate = null) {
     const nIdx  = toIndex(N, SLIDERS[0]);
     const jIdx  = toIndex(jitter, SLIDERS[1]);
     const pIdx  = toIndex(P, SLIDERS[2]);
@@ -242,6 +264,8 @@ export function encodePlanetCode(seed, N, jitter, P, numContinents, roughness, t
             .map(i => i.toString(36).padStart(IDX_CHARS, '0'))
             .join('');
     }
+    const clim = encodeClimate(climate);
+    if (clim) code += `${toggledIndices.length > 0 ? '' : '-'}-${clim}`;
 
     return code;
 }
@@ -249,8 +273,8 @@ export function encodePlanetCode(seed, N, jitter, P, numContinents, roughness, t
 /**
  * Decode a base36 planet code back into planet parameters.
  * Supports 22-char (current), 21-char (prev5), 18-char (prev4), 17-char (prev3), 16-char (prev2), 14-char (previous-gen), and 13-char (legacy) codes.
- * @param {string} code - base36 code (13, 14, 16, 17, 18, 21, or 22 chars, optionally followed by "-" + toggle indices)
- * @returns {{ seed: number, N: number, jitter: number, P: number, numContinents: number, roughness: number, terrainWarp: number, smoothing: number, glacialErosion: number, hydraulicErosion: number, thermalErosion: number, ridgeSharpening: number, soilCreep: number, continentSizeVariety: number, greenhouse: number, precipitationOffset: number, landCoverage: number, toggledIndices: number[] } | null}
+ * @param {string} code - base36 code (13, 14, 16, 17, 18, 21, or 22 chars, optionally followed by "-" + toggle indices, and by "-" + the sun's and orbit's settings)
+ * @returns {{ seed: number, N: number, jitter: number, P: number, numContinents: number, roughness: number, terrainWarp: number, smoothing: number, glacialErosion: number, hydraulicErosion: number, thermalErosion: number, ridgeSharpening: number, soilCreep: number, continentSizeVariety: number, greenhouse: number, precipitationOffset: number, landCoverage: number, toggledIndices: number[], climate: {tilt: number, sun: number, orbit: number, near: number, frozen: number} } | null}
  */
 export function decodePlanetCode(code) {
     if (typeof code !== 'string') return null;
@@ -259,7 +283,10 @@ export function decodePlanetCode(code) {
     // Split base code from optional toggle suffix
     const dashIdx = code.indexOf('-');
     const base = dashIdx === -1 ? code : code.slice(0, dashIdx);
-    const toggleStr = dashIdx === -1 ? '' : code.slice(dashIdx + 1);
+    const [toggleStr = '', climateStr = '', ...more] = dashIdx === -1 ? [] : code.slice(dashIdx + 1).split('-');
+    if (more.length || (climateStr && !/^[0-9a-z]+$/.test(climateStr))) return null;
+    const climate = decodeClimate(climateStr);
+    if (!climate) return null;
 
     const config = DECODE_FORMATS[base.length];
     if (!config) return null;
@@ -274,5 +301,7 @@ export function decodePlanetCode(code) {
         return null;
     }
 
-    return decodeFormat(packed, config, toggleStr);
+    const out = decodeFormat(packed, config, toggleStr);
+    if (out) out.climate = climate;
+    return out;
 }

@@ -133,16 +133,6 @@
                     <select id="ending"></select>
                 </div>
                 <div class="cg">
-                    <label>Temperature <span class="tip" data-tip="Warms or cools the whole planet. The value is the change in the heat its air holds in, in W/m²: on an Earth-like planet −10 cools it about 8 °C and +10 warms it about 6 °C. Snow, sea ice and ice sheets amplify a cooling far more than a warming — past −20 the ice starts to run away, and by about −28 the whole planet freezes over. The winds, currents and rain follow: a warm world is wetter, a cold one drier. Changes the climate only, not the history">?</span> <span class="v" id="vTmp">±0 W/m²</span></label>
-                    <input type="range" id="sTmp" min="-30" max="30" value="0" step="2">
-                    <div class="slider-hint"><span>Icehouse</span><span>Hothouse</span></div>
-                </div>
-                <div class="cg">
-                    <label>Precipitation <span class="tip" data-tip="Speed up or slow down the planet's water cycle — more or less evaporation from its seas and land, so about this much more or less rain overall. Where it falls still follows the winds and mountains. Changes the climate only, not the history">?</span> <span class="v" id="vPrc">±0%</span></label>
-                    <input type="range" id="sPrc" min="-1" max="1" value="0" step="0.1">
-                    <div class="slider-hint"><span>Drier</span><span>Wetter</span></div>
-                </div>
-                <div class="cg">
                     <label>Quality <span class="tip" data-tip="How finely the history is simulated and drawn while you watch. Fast: 20K plate cells, terrain 160K. Balanced: 40K, 160K. Best: 80K, 640K (slower to build). Custom: choose each">?</span></label>
                     <select id="quality">
                         <option value="fast">Fast</option>
@@ -177,6 +167,10 @@
                 <div id="loadNote" class="evo-card-note" hidden></div>
             </div>
         </details>
+        <details class="section is-climate" id="climateSection">
+            <summary>Climate <span id="climateSummary" class="section-sum"></span></summary>
+            <div class="section-body" id="climatePanel"></div>
+        </details>
         <div id="momentCard" class="evo-card">
             <div class="evo-card-head"><span id="cardTitle">Starting…</span><span id="cardBadge" class="evo-badge" hidden></span></div>
             <div id="cardText" class="evo-card-text"></div>
@@ -192,7 +186,7 @@
             <div id="cardDetailed" class="evo-card-note evo-card-replace" hidden></div>
             <button id="cardAction" class="evo-card-btn" disabled>Add detail</button>
             <div id="cardBar" class="evo-finish-bar" hidden><i></i></div>
-            <button id="cardAgain" class="evo-card-link" hidden></button>
+            <button id="cardExport" class="evo-card-link" hidden>Export it as it is</button>
             <div id="cardNote" class="evo-card-note" hidden></div>
             <button id="extendBtn" class="evo-card-ghost" hidden>Extend history</button>
         </div>
@@ -292,7 +286,8 @@
             </div>
             <div class="tutorial-step" data-step="8">
                 <h3>Steer it</h3>
-                <p><strong>New world</strong> starts a fresh history from a random seed, one of over two billion. Open <strong>World</strong> to set the seed (any number up to 2,147,483,645, or any word or phrase: the same word always builds the same world), the starting continent size, how long the history runs, how it should end, the planet's <strong>Temperature</strong> and <strong>Precipitation</strong>, and the <strong>Quality</strong>.</p>
+                <p><strong>New world</strong> starts a fresh history from a random seed, one of over two billion. Open <strong>World</strong> to set the seed (any number up to 2,147,483,645, or any word or phrase: the same word always builds the same world), the starting continent size, how long the history runs, how it should end, and the <strong>Quality</strong>.</p>
+                <p>Open <strong>Climate</strong> at any time to make the planet warmer, wetter, tipped over or frozen: pick a climate to start from and watch the climate maps change. On a detailed moment the main button then says <strong>Update the land</strong>: press it once you like the climate, and its rivers, ice and Satellite view follow.</p>
                 <p>At the end of a history, <strong>Extend history</strong> runs it on for as long as you like. The link in your address bar rebuilds the same history, so you can share it.</p>
             </div>
             <div class="tutorial-dots">

@@ -182,9 +182,10 @@ export class GlobeView {
         this.camera.aspect = w / h;
         // Keep the whole globe in frame on portrait screens: hold the horizontal FOV at 40° — of the open area beside the
         // panel (js/open-area.js); the picture moves right of the canvas's centre by the open area's shift.
-        this.camera.fov = this.fovFor(w, h);
-        const shift = this.openShift || 0;
-        if (shift) this.camera.setViewOffset(w, h, -shift, 0, w, h);
+        // (over a phone's short Climate sheet: up by openRise, and smaller by openSqueeze)
+        this.camera.fov = 2 * Math.atan(Math.tan(this.fovFor(w, h) * Math.PI / 360) / (this.openSqueeze || 1)) * 180 / Math.PI;
+        const shift = this.openShift || 0, rise = this.openRise || 0;
+        if (shift || rise) this.camera.setViewOffset(w, h, -shift, rise, w, h);
         else this.camera.clearViewOffset();
         this.camera.updateProjectionMatrix();
     }
@@ -195,9 +196,9 @@ export class GlobeView {
 
     /** The open area beside the panel (js/open-area.js): fitted to the canvas's part right of `left` pixels, the globe and
      *  the map moved `shift` pixels right of its centre (each frame of its glide: the camera refitted, the canvas kept). */
-    setOpenArea(left, shift) {
-        if (left === (this.openLeft || 0) && shift === (this.openShift || 0)) return;
-        this.openLeft = left; this.openShift = shift;
+    setOpenArea(left, shift, rise = 0, squeeze = 1) {
+        if (left === (this.openLeft || 0) && shift === (this.openShift || 0) && rise === (this.openRise || 0) && squeeze === (this.openSqueeze || 1)) return;
+        this.openLeft = left; this.openShift = shift; this.openRise = rise; this.openSqueeze = squeeze;
         this.fitCamera();
     }
 

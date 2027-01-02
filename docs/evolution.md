@@ -26,12 +26,19 @@ building) holds its settings, with **Build this world** and **Load planet…**:
 | Starting continent size | 20 – 40 % | 30 % | How much of the planet the first supercontinent covers, shelves included |
 | History length | 300 – 1500 Myr | 1200 Myr | How long the history runs. A supercontinent breaks up and gathers again roughly every 600–700 million years |
 | End as | Wherever the history has got to · A supercontinent · A supercontinent breaking up · Continents dispersed | Wherever the history has got to | The history runs on past its length until the planet is in that stage (at most 1000 Myr further) |
-| Temperature | −30 – +30 W/m² | 0 | Warms or cools the whole planet, through the climate's physics |
-| Precipitation | ±50 % | 0 | Speeds up or slows down the water cycle |
 | Quality | Fast · Balanced · Best · Custom | Balanced | How finely the history is simulated and drawn while you watch. Fast: 20K plate cells, terrain 160K. Balanced: 40K, 160K. Best: 80K, 640K. Custom: Plates (20K–160K cells) and Terrain detail (160K–2.5M) |
 
-Temperature and Precipitation change the climate only: previews are worked out again when shown, and a detailed moment
-says it was made with the old ones.
+**Climate** has its own section, the same on every tool: a climate to start from, then temperature, rain, seasons, the sun
+and the orbit (see [Setting the climate](shared.md#setting-the-climate)). **Change climate…**, beside the Climate tab's
+layers, opens it. It changes the climate only, never the history or the land. A change is worked out at once (5–10
+seconds) for the moment on screen and shown on the climate maps; on a detailed moment, at its own sharpness, on the land
+it has. That is all it takes to look at climates. What the climate carved and coloured (rivers, ice, Satellite, Geology,
+Food, and so the exports) stays the climate before's until **Update the land**, which adds the detail again (about 3
+minutes at 10M); the Climate section lists what is up to date, and the other views say so too.
+One button, under the planet and in the moment's card, always holds the next step: **Add detail**, **Cancel** while it
+runs, **Update the land** once the climate or the Detail is changed, else **Export**. A planet file detailed
+with an earlier version's climate opens as it was saved, with **See the new one** on the Climate tab. The
+settings are in the link (`greenhouse=`, `rain=`, `tilt=`, `sun=`, `orbit=`, `near=`, `frozen=`) and the planet file.
 
 ## Watch and scrub
 

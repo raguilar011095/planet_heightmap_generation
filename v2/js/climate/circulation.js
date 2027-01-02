@@ -105,14 +105,18 @@ export function derivedCirculation() {
                 Tz[j] = s / w; Tzs[j] = ss / ws;
                 gSum += Tz[j] * cosLat[j]; gW += cosLat[j];
             }
-            // ITCZ: warmest latitude of the sea's zonal mean, smoothed over ~5°
+            // ITCZ: warmest latitude of the sea's zonal mean, smoothed over ~5°, within 30° of the equator: on a planet
+            // turning as fast as Earth the rain belt goes no further, even where the pole is the warmest place in summer
+            // (Faulk, Mitchell & Bordoni 2017; Ferreira et al. 2014 for a 90° tilt)
             const sm = smoothProfile(g, Tzs, 5);
             let jBest = -1;
             for (let j = 0; j < h; j++) if (Math.abs(g.lat[j]) <= 30 && (jBest < 0 || sm[j] > sm[jBest])) jBest = j;
             let itcz = g.lat[jBest];
             if (jBest > 0 && jBest < h - 1) {                         // parabolic refinement (rows run north → south)
                 const a = sm[jBest - 1], b = sm[jBest], c = sm[jBest + 1], den = a - 2 * b + c;
-                if (den < 0) itcz = g.lat[jBest] - g.step * 0.5 * (a - c) / den;
+                // (a peak lies within half a row of the warmest one: at the window's edge, where the warmth still rises poleward —
+                // a steep tilt's summer — the parabola's own top can be anywhere)
+                if (den < 0) itcz = g.lat[jBest] - g.step * Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den));
             }
             const Titcz = zAt(itcz);
             return { Tglobal: gSum / gW, itcz, dN: Titcz - polar(1), dS: Titcz - polar(-1) };
@@ -121,6 +125,7 @@ export function derivedCirculation() {
         // & Hou 1988: the seasonal cells are not in balance with each month's heating), so the subtropical highs move with
         // the rain belt — poleward in summer, over the west coasts at 30–40°, equatorward in winter, letting the storms
         // in (Mediterranean climates). CIRC_HADLEY_SEASONAL: the share of each month's own contrast.
+        const highKm = coarsen(core, g, ratio, ctx.surface.meanKm.map(x => Math.max(0, x)));
         let dNyear = 0, dSyear = 0;
         if (P.CIRC_HADLEY_SEASONAL < 1) for (let m = 0; m < 12; m++) { const z = zonalMonth(m); dNyear += z.dN / 12; dSyear += z.dS / 12; }
         const sea1 = P.CIRC_HADLEY_SEASONAL, year1 = 1 - sea1;
@@ -134,7 +139,7 @@ export function derivedCirculation() {
                 return P.CIRC_HADLEY_SCALE * Math.sqrt(5 / 3 * G_ACC * TROPOPAUSE_M * delta / (OMEGA_ROT * OMEGA_ROT * R_PLANET * R_PLANET)) / DEG;
             };
             const hwN = hadley(sea1 * dN + year1 * dNyear), hwS = hadley(sea1 * dS + year1 * dSyear);
-            const hiN = Math.min(itcz + hwN, 60), hiS = Math.max(itcz - hwS, -60);
+            const hf = P.CIRC_HIGH_FOLLOW, hiN = Math.min(Math.max(itcz + 5, itcz * hf + hwN), 60), hiS = Math.max(Math.min(itcz - 5, itcz * hf - hwS), -60);
             const loN = Math.min(hiN + P.CIRC_FERREL_DEG, 82), loS = Math.max(hiS - P.CIRC_FERREL_DEG, -82);
             // pressure drops: tropical (ITCZ to the highs); midlatitude — the trough below the subtropical highs,
             // CIRC_MIDLAT_HPA × (the belt's sea share)^CIRC_OPEN_SEA_POWER × √(the belt's temperature contrast / 25 K):
@@ -180,16 +185,37 @@ export function derivedCirculation() {
             // hPa in July), shallow over a flat desert (the Sahara ≈ 1008) — the monsoon's push from the sea, by the
             // planet's own terrain (with the trough no deeper than the rain belt, the Ganges plain and the Himalayan
             // foothills had too little of it).
-            const trough = localTrough(g, T, h, w, P.CIRC_TROUGH_MAX_LAT, itcz);
+            // The belt is one circulation round the planet, and a longitude leaves it only so far: a little way freely, further
+            // only for much warmer ground (CIRC_TROUGH_HOLD × (distance / 10°)⁴) — South Asia pulls it to the Himalaya, while
+            // Texas and Iran, a degree or so warmer than the tropics beside them, do not (they had 1000 and 987 hPa storm
+            // centres, real 1013 and 1003, and a monsoon's rain).
+            const heatLow = localTrough(g, T, h, w, P.CIRC_TROUGH_MAX_LAT, itcz, P.CIRC_TROUGH_HOLD);
+            // The rain belt is not the heat low: tropical rain follows the air richest in heat and water together (moist
+            // static energy; Privé & Plumb 2007, Shekhar & Boos 2016), and the hottest ground is a desert's. So the trough runs
+            // CIRC_ITCZ_MIX of the way from the heat low to the moist air's centre, with the heat low on its poleward side —
+            // over South Asia the low near 28° N, the rain south of it. (With the two as one, Pakistan had the monsoon's centre:
+            // 982 hPa and 200 mm a month, real 999 and 40.)
+            const trough = moistTrough(g, T, Ts, land, h, w, P).map((t, i) => heatLow[i] + P.CIRC_ITCZ_MIX * (t - heatLow[i]));
             for (let i = 0; i < w; i++) {
-                const hiNi = Math.min(60, Math.max(hiN, trough[i] + P.CIRC_TROUGH_HIGH_DEG)), hiSi = Math.max(-60, Math.min(hiS, trough[i] - P.CIRC_TROUGH_HIGH_DEG));
+                const hiNi = Math.min(60, Math.max(hiN, heatLow[i] + P.CIRC_TROUGH_HIGH_DEG)), hiSi = Math.max(-60, Math.min(hiS, heatLow[i] - P.CIRC_TROUGH_HIGH_DEG));
                 const loNi = Math.max(loN, hiNi + 10), loSi = Math.min(loS, hiSi - 10);
-                const away = Math.abs(trough[i] - itcz), jt = Math.max(0, Math.min(h - 1, Math.round((90 - trough[i]) / g.step - 0.5)));
+                const away = Math.abs(heatLow[i] - itcz), jt = Math.max(0, Math.min(h - 1, Math.round((90 - heatLow[i]) / g.step - 0.5)));
                 const deep = P.CIRC_MONSOON_HPA_PER_K * Math.max(0, anom[jt * w + i]) * smooth01(away / CONVECTIVE_DEG);
                 const knots = [
-                    [-90, -midS + P.CIRC_POLAR_HPA], [loSi, -midS], [hiSi, 0], [trough[i], -P.CIRC_TROPICAL_HPA - deep], [hiNi, 0], [loNi, -midN], [90, -midN + P.CIRC_POLAR_HPA],
+                    [-90, -midS + P.CIRC_POLAR_HPA], [loSi, -midS], [hiSi, 0], [trough[i], -P.CIRC_TROPICAL_HPA], [hiNi, 0], [loNi, -midN], [90, -midN + P.CIRC_POLAR_HPA],
                 ];
-                for (let j = 0; j < h; j++) pz[j * w + i] = profileAt(knots, g.lat[j]);
+                if (Math.abs(heatLow[i] - trough[i]) > 1) knots.splice(heatLow[i] > trough[i] ? 4 : 3, 0, [heatLow[i], -P.CIRC_TROPICAL_HPA]);
+                for (let j = 0; j < h; j++) {
+                    let q = profileAt(knots, g.lat[j]);
+                    // the monsoon's extra depth (the heat low keeps CIRC_HEAT_DEEP of it), about its own trough and heat low only: near the equator, where the Coriolis force
+                    // is weak, the air evens out any pressure difference (Charney 1963)
+                    if (deep > 0) {
+                        const a = Math.min(trough[i], heatLow[i]), b = Math.max(trough[i], heatLow[i]), la = g.lat[j], off = la < a ? a - la : la > b ? la - b : 0;
+                        const at = b - a > 1 ? Math.max(0, Math.min(1, (la - a) / (b - a))) : 0, hs = heatLow[i] > trough[i] ? at : 1 - at;
+                        q -= deep * (b - a > 1 ? 1 + (P.CIRC_HEAT_DEEP - 1) * hs : 1) * Math.exp(-((off / P.CIRC_MONSOON_WIDTH_DEG) ** 2));
+                    }
+                    pz[j * w + i] = q;
+                }
             }
 
             // oceanic subtropical highs: CIRC_OCEAN_HIGH_HPA per unit of sea share above the latitude's, over a ridge
@@ -198,7 +224,7 @@ export function derivedCirculation() {
             let mean = 0, mw = 0;
             for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
                 const c = j * w + i;
-                p[c] = pz[c] - P.CIRC_THERMAL_HPA_PER_K * anom[c] + P.CIRC_OCEAN_HIGH_HPA * seaDep[c] * ridge(g.lat[j]);
+                p[c] = pz[c] - P.CIRC_THERMAL_HPA_PER_K * (1 - P.CIRC_EQ_FLAT * Math.exp(-((g.lat[j] / 10) ** 2))) * anom[c] + P.CIRC_OCEAN_HIGH_HPA * seaDep[c] * ridge(g.lat[j]);
                 mean += p[c] * cosLat[j]; mw += cosLat[j];
             }
             mean /= mw;
@@ -214,11 +240,36 @@ export function derivedCirculation() {
                     const px = (p[j * w + (i + 1) % w] - p[j * w + (i - 1 + w) % w]) * sx;
                     const pn = j > 0 ? p[c - w] : p[c], ps = j < h - 1 ? p[c + w] : p[c];
                     const py = (pn - ps) * sy * (j > 0 && j < h - 1 ? 1 : 2);
-                    const r = F45 * (tanO + (tanL - tanO) * land[c]);
+                    const r0 = F45 * (tanO + (tanL - tanO) * land[c]);
+                    // drag grows with the wind (ρ C_d |U| U over the friction layer): r = r₀ + k |U − 7|₊ …
+                    let r = r0;
+                    if (P.CIRC_DRAG_SPEED > 0) { const grad = Math.hypot(px, py) / RHO_AIR; for (let it = 0; it < 6; it++) r = 0.5 * r + 0.5 * (r0 + P.CIRC_DRAG_SPEED * 1e-6 * Math.max(0, grad / Math.hypot(r, f) * P.CIRC_SURFACE_WIND - 7)); }
                     const d = RHO_AIR * (r * r + f * f), sh = P.CIRC_SURFACE_WIND + (P.CIRC_SURFACE_WIND_LAND - P.CIRC_SURFACE_WIND) * land[c];
                     u[c] = -sh * (r * px + f * py) / d;
                     v[c] = -sh * (r * py - f * px) / d;
                 }
+            }
+            if (P.CIRC_INERTIA > 0) {
+                // momentum: r u + f k×u + (u·∇)u = −∇p/ρ, swept upwind over the grid from the balance above (u: the wind above
+                // the friction layer; the surface's share of it after)
+                const share = (c) => P.CIRC_SURFACE_WIND + (P.CIRC_SURFACE_WIND_LAND - P.CIRC_SURFACE_WIND) * land[c];
+                for (let c = 0; c < G; c++) { const s = share(c); u[c] /= s; v[c] /= s; }
+                const wall = (a, b) => Math.exp(-Math.max(0, highKm[b] - Math.max(0.3, highKm[a])) / 0.5);
+                for (let it = 0; it < 24; it++) for (let n = 0; n < G; n++) {
+                    const c = it & 1 ? G - 1 - n : n, j = (c / w) | 0, i = c - j * w;
+                    if (j === 0 || j === h - 1) continue;
+                    const dy = dRad * R_PLANET, dx = dy * Math.max(0.05, cosLat[j]), f = 2 * OMEGA_ROT * Math.sin(g.lat[j] * DEG);
+                    const ce = j * w + (i + 1) % w, cw = j * w + (i - 1 + w) % w, cn = c - w, cs = c + w;
+                    const px = (p[ce] - p[cw]) * 50 / dx / RHO_AIR, py = (p[cn] - p[cs]) * 50 / dy / RHO_AIR;
+                    const sp = Math.hypot(u[c], v[c]) * P.CIRC_SURFACE_WIND;
+                    const r = F45 * (tanO + (tanL - tanO) * land[c]) + P.CIRC_DRAG_SPEED * 1e-6 * Math.max(0, sp - 7);
+                    const up = u[c] > 0 ? cw : ce, vp = v[c] > 0 ? cs : cn, I = P.CIRC_INERTIA;
+                    const ax = I * Math.abs(u[c]) / dx, ay = I * Math.abs(v[c]) / dy, R = r + ax + ay;
+                    const ou = wall(c, up), ov = wall(c, vp);
+                    const fx = -px + ax * ou * u[up] + ay * ov * u[vp], fy = -py + ax * ou * v[up] + ay * ov * v[vp], d = R * R + f * f;
+                    u[c] += 0.6 * ((R * fx + f * fy) / d - u[c]); v[c] += 0.6 * ((R * fy - f * fx) / d - v[c]);
+                }
+                for (let c = 0; c < G; c++) { const s = share(c); u[c] *= s; v[c] *= s; }
             }
             // low-level convergence (−divergence), for the rain belt and later the rain stage
             for (let j = 0; j < h; j++) {
@@ -247,7 +298,7 @@ export function derivedCirculation() {
  * Latitude of the tropical trough per longitude: the warmest latitude within ±maxLat, from temperature smoothed ~20°
  * along longitude and ~5° in latitude (the subtropical highs then make way for it — the caller).
  */
-function localTrough(g, T, h, w, maxLat, zonalItcz) {
+function localTrough(g, T, h, w, maxLat, zonalItcz, hold) {
     const out = new Float64Array(w), col = new Float64Array(h);
     const sLon = 10 / g.step, rLon = Math.ceil(2 * sLon);
     const lonW = Array.from({ length: 2 * rLon + 1 }, (_, k) => Math.exp(-0.5 * ((k - rLon) / sLon) ** 2));
@@ -260,13 +311,41 @@ function localTrough(g, T, h, w, maxLat, zonalItcz) {
         const sm = smoothProfile(g, col, 5);
         const lo = -maxLat, hi = maxLat;
         let best = -Infinity, bestLat = zonalItcz;
-        for (let j = 0; j < h; j++) { const la = g.lat[j]; if (la < lo || la > hi) continue; if (sm[j] > best) { best = sm[j]; bestLat = la; } }
+        for (let j = 0; j < h; j++) { const la = g.lat[j]; if (la < lo || la > hi) continue; const q = sm[j] - hold * ((la - zonalItcz) / 10) ** 4; if (q > best) { best = q; bestLat = la; } }
         out[i] = bestLat;
     }
     // a little smoothing along longitude so the trough is a continuous line
     const sm2 = new Float64Array(w);
     for (let i = 0; i < w; i++) { let s = 0, n = 0; for (let d = -3; d <= 3; d++) { s += out[(i + d + w) % w]; n++; } sm2[i] = s / n; }
     return sm2;
+}
+
+/**
+ * The rain belt's latitude per longitude: the centre of the air richest in moist static energy near the ground (K:
+ * T + L·q/cp + g·z/cp), smoothed as localTrough's, each latitude counting by e^{energy / CIRC_ITCZ_SOFT_K} (a broad maximum
+ * has a middle, not one warmest row) and leashed to the planet's own belt (CIRC_ITCZ_LEASH_DEG: the belt is one
+ * circulation round the planet). The land's humidity comes from its temperature: ground hotter than the warmest seas is
+ * dry — wet ground cools itself by evaporating — fully by CIRC_ITCZ_DRY_K.
+ */
+function moistTrough(g, T, Ts, land, h, w, P) {
+    let warm = -Infinity;
+    for (let j = 0; j < h; j++) { let s = 0, n = 0; for (let i = 0; i < w; i++) { const q = 1 - land[j * w + i]; s += q * T[j * w + i]; n += q; } if (n > 0.2 * w) warm = Math.max(warm, s / n); }
+    const E = new Float64Array(h * w), qs = (t) => 0.622 * 6.112 * Math.exp(17.67 * t / (t + 243.5)) / 1013;
+    for (let c = 0; c < E.length; c++) {
+        const wet = Math.max(0, Math.min(1, 1 - (T[c] - warm + 1) / P.CIRC_ITCZ_DRY_K)), rh = 0.8 - land[c] * 0.45 * (1 - wet), z = Math.max(0, (T[c] - Ts[c]) / 6.5);
+        E[c] = Ts[c] + 2490 * rh * qs(Ts[c]) * Math.exp(z / 8) + 9.8 * z;
+    }
+    const sLon = 10 / g.step, r = Math.ceil(2 * sLon), sm = Array.from({ length: w }, () => null), zon = new Float64Array(h);
+    for (let i = 0; i < w; i++) {
+        const col = new Float64Array(h);
+        for (let j = 0; j < h; j++) { let s = 0, n = 0; for (let d = -r; d <= r; d++) { const q = Math.exp(-0.5 * (d / sLon) ** 2); s += q * E[j * w + (i + d + w) % w]; n += q; } col[j] = s / n; }
+        sm[i] = smoothProfile(g, col, 3);
+        for (let j = 0; j < h; j++) zon[j] += sm[i][j] / w;
+    }
+    const S = P.CIRC_ITCZ_SOFT_K, maxLat = P.CIRC_TROUGH_MAX_LAT;
+    const centre = (f) => { let M = -Infinity; for (let j = 0; j < h; j++) if (Math.abs(g.lat[j]) <= maxLat) M = Math.max(M, f(j)); let a = 0, n = 0; for (let j = 0; j < h; j++) if (Math.abs(g.lat[j]) <= maxLat) { const q = Math.exp((f(j) - M) / S); a += q * g.lat[j]; n += q; } return a / n; };
+    const z0 = centre((j) => zon[j]);
+    return Float64Array.from(sm, (p) => centre((j) => p[j] - 0.5 * S * ((g.lat[j] - z0) / P.CIRC_ITCZ_LEASH_DEG) ** 2));
 }
 
 /** Smooth piecewise-cosine profile through (latitude, value) knots (sorted south → north). */

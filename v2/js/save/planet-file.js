@@ -17,7 +17,7 @@ import { packFrame, packedBytes } from '../tectonics/frame-pack.js';
 import { migrateFrame, migrateMoment, momentReadable } from './migrations.js';
 
 /** A detailed moment's own data (not the views' caches the page hangs on it: river paths, grids, its size). */
-const MOMENT_KEYS = ['cells', 'raster', 'rivers', 'climate', 'stats', 'secs', 'climateKey'];
+const MOMENT_KEYS = ['cells', 'raster', 'rivers', 'climate', 'stats', 'secs', 'climateKey', 'climateVersion'];
 const frameName = i => `history/frames/${String(i).padStart(4, '0')}`;
 
 /** A frame as frame-pack.js keeps it, {meta, fields}: the page's PackedFrame as it is; a plain frame (Node) packed here. */
@@ -46,7 +46,7 @@ export function planetBytes(frames, fin) {
 
 /**
  * The planet file of a history and its detailed moment.
- * `settings`: the world's ({seed, cont, len, ending, sim, terrain, greenhouse, rain, more}); `history`: {frames,
+ * `settings`: the world's ({seed, cont, len, ending, sim, terrain, greenhouse, rain, climate (the Climate panel's, view/climate-panel.js), more}); `history`: {frames,
  * simMesh, simMyr, steps, stopped, snapshotMyr, omit (fields not to save: those a history opened from an older file lacked,
  * read there as zeros — so this file says it lacks them too)}; `detail`: {frame (one of the frames), fin (the page's
  * finished moment)}; `onProgress(share, text)`.
@@ -73,7 +73,7 @@ export async function savePlanet({ settings, history, detail, onProgress = () =>
         savedBy: typeof navigator !== 'undefined' ? navigator.userAgent : `Node ${globalThis.process?.version ?? ''}`,
         settings,
         history: { frames: frames.length, fromMyr: frames[0].time, toMyr: frames.at(-1).time, snapshotMyr: history.snapshotMyr, simMyr: history.simMyr, steps: history.steps, stopped: history.stopped ?? null, events: log.length },
-        detail: { frame: at, time: detail.frame.time, cells: moment.cells, width: moment.raster?.w ?? null, climateKey: moment.climateKey ?? null, secs: moment.secs ?? null },
+        detail: { frame: at, time: detail.frame.time, cells: moment.cells, width: moment.raster?.w ?? null, climateKey: moment.climateKey ?? null, climateVersion: moment.climateVersion ?? 1, secs: moment.secs ?? null },
         bytes: total,
     };
     const zip = new ZipWriter();

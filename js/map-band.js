@@ -7,7 +7,7 @@
 // When what is above or below it changes size (the view options opened, Climate's row shown), the band glides to its
 // new place over a few frames rather than jumping; a window resized moves it at once.
 
-import { openLeft } from './open-area.js';
+import { openLeft, openCover, onOpenArea } from './open-area.js';
 
 const narrow = matchMedia('(max-width: 768px)');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -35,6 +35,9 @@ export function createMapBand({ below = null, gap = 24, phones = false } = {}) {
         }
         const u = (phones || !narrow.matches) && below?.getBoundingClientRect();
         if (u?.height) bottom = Math.max(bottom, innerHeight - u.top + gap);
+        // (a phone's short Climate sheet: the map between the layer list and it)
+        const cover = openCover();
+        if (cover) { top = Math.max(top, navHeight() + 84); bottom = Math.max(bottom, cover + 26); }
         return { top, bottom };
     };
     // (at once: the next tick() reports the move, so the page refits whichever of its resize handlers ran first)
@@ -48,6 +51,8 @@ export function createMapBand({ below = null, gap = 24, phones = false } = {}) {
     const watch = () => {
         addEventListener('resize', () => retarget(true));
         narrow.addEventListener('change', () => retarget(true));
+        let covered = 0;
+        onOpenArea(() => { if (openCover() !== covered) { covered = openCover(); retarget(); } });
         if (typeof ResizeObserver === 'undefined') return;
         const ro = new ResizeObserver(() => retarget());
         const bar = document.getElementById('layerBar');

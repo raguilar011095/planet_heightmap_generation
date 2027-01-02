@@ -94,7 +94,7 @@ const annual = (f) => seasonMean(f, G, MONTHS12);
 function runOpen() {
     const tStage = energyBalanceTemperature(), oStage = windDrivenOcean();
     let T = tStage(ctxEarth, obsWinds), O = null;
-    for (let it = 0; it < 2; it++) { O = oStage(ctxEarth, obsWinds, T); T = tStage(ctxEarth, obsWinds, T.state, O.qflux); }
+    for (let it = 0; it < 2; it++) { O = oStage(ctxEarth, obsWinds, T); T = tStage(ctxEarth, obsWinds, T.state, O.qflux, null, O); }
     return { T, O };
 }
 function score(T) {
@@ -106,7 +106,7 @@ function score(T) {
 const noOcean = energyBalanceTemperature()(ctxEarth, obsWinds);
 const baseScore = score(noOcean);
 
-const TUNED = ['OCEAN_HEAT_SHARE', 'OCEAN_UPWELL_DT', 'OCEAN_GUST_MS', 'OCEAN_FRICTION', 'OCEAN_CHANNEL_DRAG'];
+const TUNED = ['OCEAN_SURF_SHARE', 'OCEAN_COLD_DT', 'OCEAN_GUST_MS', 'OCEAN_FRICTION', 'OCEAN_CHANNEL_DRAG'];
 const PRIOR_WEIGHT = 0.5, WORSEN = 0.15;
 const regionScores = (s) => ({ ...s.perBasin, ...s.perCont });
 function objective(s) {

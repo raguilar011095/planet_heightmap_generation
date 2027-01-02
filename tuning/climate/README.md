@@ -134,6 +134,7 @@ node tuning/climate/coupled-check.mjs [--tune] [--quick]  # Phase 6: every stage
                                                 #   640K/2.5M; test planets; --tune: the final Köppen-level tune on the
                                                 #   near match (TUNE_KEYS=… to choose), vetoing any step that dries the
                                                 #   generated planets (GEN_KEYS=… to choose them)
+node tuning/climate/failings.mjs [--set …] [--climate <snapshot>]     # the climate's known failings (monsoons, deserts, rainforests, coasts) vs observations
 node tuning/climate/planets-dry.mjs [--set …] [--climate <snapshot>]  # the generated planets' arid share and rain vs Earth
                                                 #   observed and vs what their land's latitudes predict; --screen N
                                                 #   ranks Generate seeds by how Earth-like their land is

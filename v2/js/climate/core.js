@@ -40,6 +40,8 @@ export const CORE_DEFAULTS = Object.freeze({
     couplings: 2,               // rounds of temperature ↔ winds when the winds are derived …
     couplingsWithOcean: 2,      // … and with the ocean too (a third round changed nothing once clouds came in, Phase 6)
     cloudsFromRain: true,       // then rain → clouds → temperature once more …
+    settleRounds: 4,            // then, while the clouds and winds still move the planet's temperature, everything again — rain,
+    settleC: 1.25,              //   clouds, winds, currents — at most this many times, until a round moves it less than this (°C)
     rainAfterClouds: false,     // … and the rain again from that temperature (no better, Phase 6)
 });
 
@@ -77,6 +79,8 @@ export function computeClimate(input, options = {}) {
     const anchorMonths = Array.from({ length: K }, (_, k) => o.anchorPhase + k * 12 / K);
     const sctx = { grid, surface, anchorMonths, options: o };
     let anchors, stages = null;
+    const settle = [];                          // how far each round of the feedbacks moved the planet's temperature (°C)
+    const meanChange = (a, b) => { const w = Math.round(Math.sqrt(2 * a.length)), h = w / 2; let s = 0, n = 0; for (let c = 0; c < a.length; c++) { const cw = Math.cos(((Math.floor(c / w) + 0.5) / h - 0.5) * Math.PI); s += cw * Math.abs(a[c] - b[c]); n += cw; } return s / n; };
     if (o.stages) {
         let winds = o.stages.winds ? o.stages.winds(sctx) : null;
         lap('winds');
@@ -100,10 +104,25 @@ export function computeClimate(input, options = {}) {
         let rain = o.stages.rain(sctx, winds, temperature);
         lap('rain');
         if (o.cloudsFromRain && o.stages.circulation) {
+            const settledFrom = Float64Array.from(temperature.state.c0);
             // clouds from the rain shade rainy land (the temperature stage reads monthly rain); the rain then follows
             // the new temperature from where it was
             temperature = o.stages.temperature(sctx, winds, temperature.state, ocean?.qflux ?? null, monthsFromAnchors(rain.P, grid.size, K, o.anchorPhase, o.precipTransform), ocean);
             lap('temperature with clouds');
+            // Far from Earth the feedbacks have further to go: more sun → warmer seas → more rain and cloud → other winds
+            // and currents → … A world near Earth's has settled by here and skips this.
+            let before = settledFrom;
+            for (let it = 0; it < o.settleRounds; it++) {
+                const moved = meanChange(before, temperature.state.c0);
+                settle.push(moved);
+                if (!(moved > o.settleC)) break;
+                before = Float64Array.from(temperature.state.c0);
+                circulation = winds = o.stages.circulation(sctx, temperature);
+                if (o.stages.ocean) ocean = o.stages.ocean(sctx, circulation, temperature);
+                rain = o.stages.rain(sctx, winds, temperature, rain.state ?? null);
+                temperature = o.stages.temperature(sctx, winds, temperature.state, ocean?.qflux ?? null, monthsFromAnchors(rain.P, grid.size, K, o.anchorPhase, o.precipTransform), ocean);
+                lap('settling');
+            }
             if (o.rainAfterClouds) { rain = o.stages.rain(sctx, winds, temperature, rain.state ?? null); lap('rain again'); }
         }
         anchors = { T: Float32Array.from(temperature.T), P: rain.P };
@@ -124,7 +143,7 @@ export function computeClimate(input, options = {}) {
     const cell = finishCells(grid, surface, months, lat, lon, input.elevKm, land, o, input.xyz, o.onCell ?? null);
     lap('terrain cells + Köppen');
 
-    return { grid, surface, anchorMonths, anchors, months, cell, stages, timing };
+    return { grid, surface, anchorMonths, anchors, months, cell, stages, timing, settle };
 }
 
 /**

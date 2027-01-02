@@ -34,7 +34,7 @@ import { LatLonGrid, coarsenField, refineField } from './grid.js';
 import { HelmholtzSolver } from './solver.js';
 import { atAnchors } from './inputs.js';
 import { PARAMS } from './config.js';
-import { dailyInsolation, declination, SOLAR_CONSTANT } from './insolation.js';
+import { makeOrbit, SOLAR_CONSTANT } from './insolation.js';
 import { gaussianSmooth } from './circulation.js';
 
 const R_PLANET = 6.371e6;
@@ -91,12 +91,20 @@ function orographicRain(ctx, core, g, ratio, uA, vA, shareCoarse, eadyK, Pout, K
     // the ground the air meets: over land its own height (an island's mountains are not diluted by the sea around them
     // in its 1° cell), over the sea 0
     const hc = (x) => { const v = hLand[x]; return land[x] >= 0.25 && v === v ? Math.max(0, v) : 0; };
-    // islands: the sea share around each 1° cell (3 × 3)
-    const seaAround = new Float64Array(G);
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-        let s = 0, n = 0;
-        for (let dj = -1; dj <= 1; dj++) { const jj = j + dj; if (jj < 0 || jj >= h) continue; for (let di = -1; di <= 1; di++) { s += 1 - land[jj * w + (i + di + w) % w]; n++; } }
-        seaAround[j * w + i] = s / n;
+    // islands: the sea share within a sea breeze's reach of each cell (RAIN_ISLAND_KM)
+    const seaAround = new Float64Array(G), ni = Math.max(1, Math.round(P_.RAIN_ISLAND_KM / stepKm));
+    for (let j = 0; j < h; j++) {
+        const nl = Math.min(w >> 1, Math.max(1, Math.round(ni / Math.max(0.05, Math.cos(core.lat[j] * DEG)))));
+        for (let i = 0; i < w; i++) {
+            if (!(land[j * w + i] > 0)) continue;
+            let s = 0, n = 0;
+            for (let dj = -ni; dj <= ni; dj++) {
+                const jj = j + dj; if (jj < 0 || jj >= h) continue;
+                const half = ni === 1 ? nl : Math.round(nl * Math.sqrt(Math.max(0, 1 - (dj / (ni + 0.5)) ** 2)));
+                for (let di = -half; di <= half; di++) { s += 1 - land[jj * w + ((i + di) % w + w) % w]; n++; }
+            }
+            seaAround[j * w + i] = s / n;
+        }
     }
     const recoverKm = P_.RAIN_LEE_RECOVER_KM, beta = P_.RAIN_SLOPE_FACTOR, lambda = P_.RAIN_LEE_PER_KM, Dv = P_.RAIN_VAPOUR_HEIGHT_KM;
     const kappa = P_.RAIN_RISE_PER_KM;
@@ -185,6 +193,7 @@ function orographicRain(ctx, core, g, ratio, uA, vA, shareCoarse, eadyK, Pout, K
  */
 export function columnWaterRain() {
     return (ctx, winds, temperature, init = null) => {
+        const orbit = makeOrbit(ctx.options);
         const t0 = performance.now();
         const P_ = PARAMS;
         // (the page's Precipitation: the planet's water cycle faster or slower — its evaporation, from sea and land, scaled;
@@ -261,14 +270,14 @@ export function columnWaterRain() {
             const u = co(sl(uA)), v = co(sl(vA)), Tair = co(sl(tA)), Tsl = co(sl(sA));
             const ice = iA ? co(sl(iA)) : null;
             const p = { gu: new Float64Array(G), gv: new Float64Array(G), ur: new Float64Array(G), vr: new Float64Array(G), ud: null, vd: null,
-                Krow: new Float64Array(h), rate: new Float64Array(G),
+                Krow: new Float64Array(h), rate: new Float64Array(G), trop: new Float64Array(G), rateT: new Float64Array(G),
                 lift: new Float64Array(G), Ws: new Float64Array(G), eSea: new Float64Array(G), eLand: new Float64Array(G),
                 snow: new Float64Array(G), Tair: new Float64Array(G) };
 
             // The wind that carries the water: the rotational part of the wind above the friction layer moves the whole
             // column; the divergent part moves only the water of the layer that converges or spreads (setWind below).
             const { ud, vd } = divergentPart(u, v);
-            p.ud = ud; p.vd = vd;
+            p.ud = ud; p.vd = vd; p.Tsl = Tsl;
             for (let c = 0; c < G; c++) {
                 p.ur[c] = P_.RAIN_WIND_ROT * (u[c] - ud[c]) / share[c];
                 p.vr[c] = P_.RAIN_WIND_ROT * (v[c] - vd[c]) / share[c];
@@ -292,8 +301,14 @@ export function columnWaterRain() {
                 const f = 2 * 7.292e-5 * Math.abs(Math.sin(g.lat[j] * DEG));
                 const shear = Math.min(MAX_SHEAR, 9.81 * grad / (Math.max(1e-9, f) * (Tzs[j] + 273.15)));
                 eady[j] = 0.31 * f / BRUNT * shear;                                                         // 1/s
-                p.Krow[j] = (P_.RAIN_EDDY_DIFF + eady[j] * Lmix * Lmix) / (R_PLANET * R_PLANET);
+                // (inside the Hadley cells the overturning carries the water, not storms: their mixing counts there only by
+                // RAIN_EDDY_TROPICS, fading in from halfway to each subtropical high)
+                const bl = winds.belts?.[((Math.round(ctx.anchorMonths[k]) % 12) + 12) % 12], it0 = bl ? bl.itcz : 0;
+                const ya = Math.abs(g.lat[j] - it0) / Math.max(1, g.lat[j] > it0 ? (bl ? bl.hiN : 30) - it0 : it0 - (bl ? bl.hiS : -30));
+                const xa = Math.min(1, Math.max(0, (ya - P_.RAIN_EDDY_FROM) / Math.max(0.05, P_.RAIN_EDDY_FULL - P_.RAIN_EDDY_FROM))), storms = P_.RAIN_EDDY_TROPICS + (1 - P_.RAIN_EDDY_TROPICS) * xa * xa * (3 - 2 * xa);
+                p.Krow[j] = (P_.RAIN_EDDY_DIFF + storms * eady[j] * Lmix * Lmix) / (R_PLANET * R_PLANET);
             }
+            p.warmest = Math.max(...Tzs);
             eadyOut.push(Float32Array.from(eady, x => x * 86400));
 
             // Stability: how much colder the surface is than the air above it — set by its region's surface within
@@ -326,8 +341,7 @@ export function columnWaterRain() {
             carrier.setOperator(new Float64Array(G).fill(1 / STABLE_RELAX_S), zero, u, v, 1);
             carrier.solve(Sloc, zero, Sair, SairI, { maxCycles: P_.RAIN_CARRIER_CYCLES, tol: 1e-3 });
 
-            const delta = declination(ctx.anchorMonths[k] + 0.5, ctx.options.tiltDeg ?? 23.44);
-            const sun = Float64Array.from(g.lat, l => dailyInsolation(l * DEG, delta));
+            const sun = Float64Array.from(g.lat, l => orbit.sun(l * DEG, ctx.anchorMonths[k] + 0.5));
             // land convection's share of full strength by the day's sunlight: none under a winter sun, full in the
             // tropics and the summer (CONVECT_SUN_LOW … CONVECT_SUN_FULL of daily sunlight at the top of the air)
             p.sunConv = Float64Array.from(sun, q => { const x = Math.min(1, Math.max(0, (q - CONVECT_SUN_LOW) / (CONVECT_SUN_FULL - CONVECT_SUN_LOW))); return x * x * (3 - 2 * x); });
@@ -374,8 +388,9 @@ export function columnWaterRain() {
                     // share (none under a winter sun). A desert's air is too dry for it to matter much.
                     const sc = a * P_.RAIN_LAND_CONVECTION * land[c] * p.sunConv[j];
                     // (the storms' and the tropical disturbances' spreads add as variances)
-                    const storm = Math.exp(0.5 * a * a * (sd * sd + trop[c] * trop[c]));
+                    const storm = Math.exp(0.5 * a * a * sd * sd);
                     p.rate[c] = storm * stable * Math.exp(0.5 * sc * sc);
+                    p.trop[c] = 0.5 * a * a * trop[c] * trop[c];
                     // Lift where the wind blows up rising ground (1/s per unit of column water: upslope speed over the
                     // vapour scale height, times the share that rains out). Orographic rain falls in storms, so the wind
                     // is taken at the storms' speed as well as the mean's — the mean wind's direction, √(U² + (s·σL)²).
@@ -410,19 +425,21 @@ export function columnWaterRain() {
             // Plateau in the monsoon) — but over ground no warmer than its latitude (winter, cold high basins) the
             // water falls off with height like the free air's (the vapour scale height): smooth between, over
             // RAIN_TERRAIN_HEAT_K of warmth.
-            p.beta = new Float64Array(G); p.faces = { e: new Float64Array(G), n: new Float64Array(G) };
+            p.beta = new Float64Array(G); p.heat = new Float64Array(G); p.faces = { e: new Float64Array(G), n: new Float64Array(G) };
             for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
                 const c = j * w + i;
                 let x = P_.RAIN_TERRAIN_HEAT_K > 0 ? (Tsl[c] - Tzs[j]) / P_.RAIN_TERRAIN_HEAT_K : 1;
                 x = x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
                 p.beta[c] = Math.exp(-hgt[c] * 1000 / (Hv + (Ht - Hv) * x));
+                // a heat low: land hotter than its latitude (from RAIN_HEAT_LOW_K0, fully at RAIN_HEAT_LOW_K1)
+                let y = (Tsl[c] - Tzs[j] - P_.RAIN_HEAT_LOW_K0) / (P_.RAIN_HEAT_LOW_K1 - P_.RAIN_HEAT_LOW_K0); y = y <= 0 ? 0 : y >= 1 ? 1 : y * y * (3 - 2 * y);
+                p.heat[c] = land[c] * y;
             }
             for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
                 const c = j * w + i, ce = j * w + (i + 1) % w, cn = j > 0 ? c - w : c;
                 p.faces.e[c] = Math.min(p.beta[c], p.beta[ce]);
                 p.faces.n[c] = Math.min(p.beta[c], p.beta[cn]);
             }
-            if (globalThis.RAIN_DEBUG) p.Sair = Float64Array.from(Sair);
             prep.push(p);
         }
 
@@ -436,10 +453,66 @@ export function columnWaterRain() {
             const d0 = P_.RAIN_WIND_DIV_DRY, d1 = P_.RAIN_WIND_DIV_MOIST;
             for (let c = 0; c < G; c++) {
                 const x = Math.min(1, Math.max(0, (Wv[c] / p.Ws[c] - P_.RAIN_DEEP_R0) / (P_.RAIN_DEEP_R1 - P_.RAIN_DEEP_R0))), s = x * x * (3 - 2 * x);
-                const d = d0 + (d1 - d0) * s;
+                // (over dry land the converging layer is a heat low's: what flows in near the ground flows back out above it,
+                // at 2–3 km, and little of its water stays — RAIN_WIND_DIV_HEAT)
+                const dl = d0 + (P_.RAIN_WIND_DIV_HEAT - d0) * p.heat[c], d = (dl + (d1 - dl) * s) * (p.lid ? 1 - Math.min(1, p.lid[c] / P_.RAIN_LID_K) : 1);
                 p.gu[c] = p.ur[c] + d * p.ud[c];
                 p.gv[c] = p.vr[c] + d * p.vd[c];
             }
+        }
+
+        /**
+         * The rain-out rate with the tropical disturbances in it. They live off deep, moist convection: a desert's heat
+         * low turns as cyclonically as a monsoon trough, but it is shallow and dry (Nie, Boos & Kuang 2010) and grows no
+         * depressions — so they count by the column's relative humidity, from none at RAIN_TROPICAL_R0 to fully at
+         * RAIN_TROPICAL_R1.
+         */
+        function setRate(p, Wv) {
+            const r0 = P_.RAIN_TROPICAL_R0, r1 = P_.RAIN_TROPICAL_R1;
+            for (let c = 0; c < G; c++) {
+                const q = p.lidRate ? p.rate[c] * p.lidRate[c] : p.rate[c];
+                if (!(p.trop[c] > 0)) { p.rateT[c] = q; continue; }
+                const x = r1 > r0 ? Math.min(1, Math.max(0, (Wv[c] / p.Ws[c] - r0) / (r1 - r0))) : 1;
+                p.rateT[c] = q * Math.exp(p.trop[c] * x * x * (3 - 2 * x));
+            }
+        }
+
+        /**
+         * The desert lid. Air over hot, dry ground mixes to 4–5 km deep; the wind carries it out over the cooler, moister air
+         * beside it, where it sits as a hot lid that clouds cannot rise through: the western Arabian Sea, Arabia's south coast
+         * and the lower Indus lie under humid air in summer and get almost no rain (Parker et al. 2016; Dwivedi et al. 2016).
+         * Its strength (K of stability) is RAIN_LID_K over land hotter than the warmest sea latitude (fully by RAIN_LID_T1)
+         * whose column is dry (relative humidity RAIN_LID_R0 … R1); it is carried by the wind above the friction layer, mixed
+         * (RAIN_LID_MIX) and fades in RAIN_LID_DAYS — up to 1 + RAIN_LID_ERODE times faster in moist air, whose own clouds wear
+         * it away from below. It carries the warmth of the ground it rose from, and caps only what is cooler than itself: ground
+         * as hot heats its air enough to rise through it (RAIN_LID_OPEN), ground or sea RAIN_LID_GAP cooler does not — the seas
+         * and coasts beside a desert, a hot plain under air off hotter land. (Shut over its own source too, a dry grassland
+         * made a lid for itself and turned to desert; a supercontinent's whole middle did.) Under it less rains out, and what flows in near the ground flows back out above it (setWind).
+         */
+        const lidSolver = new HelmholtzSolver(g, P_.RAIN_LID_MIX / (R_PLANET * R_PLANET), P_.RAIN_LID_MIX / (R_PLANET * R_PLANET));
+        function desertLid(p, Wv) {
+            const fade = 1 / (P_.RAIN_LID_DAYS * 86400), rate = new Float64Array(G), q = new Float64Array(G), L = new Float64Array(G);
+            const ramp = (x, x0, x1) => { const y = Math.min(1, Math.max(0, (x - x0) / (x1 - x0))); return y * y * (3 - 2 * y); };
+            for (let c = 0; c < G; c++) {
+                const r = Wv[c] / p.Ws[c], hot = Math.max(0, Math.min(1, (p.Tsl[c] - p.warmest) / P_.RAIN_LID_T1));
+                const src = P_.RAIN_LID_K * hot * land[c] * (1 - ramp(r, P_.RAIN_LID_R0, P_.RAIN_LID_R1));
+                rate[c] = fade * (1 + P_.RAIN_LID_ERODE * ramp(r, P_.RAIN_LID_E0, P_.RAIN_LID_E1));
+                q[c] = src * fade; L[c] = src * fade / rate[c];
+            }
+            lidSolver.setOperator(rate, zero, p.ur.map(x => x / P_.RAIN_WIND_ROT), p.vr.map(x => x / P_.RAIN_WIND_ROT), 1);
+            lidSolver.solve(q, zero, L, new Float64Array(G), { maxCycles: 8, tol: 1e-3 });
+            p.lid = L.map(x => Math.max(0, x));
+            if (P_.RAIN_LID_OPEN > 0) {
+                const warm = new Float64Array(G), H = new Float64Array(G);
+                for (let c = 0; c < G; c++) { warm[c] = q[c] * Math.max(0, p.Tsl[c] - p.warmest); H[c] = p.lid[c] * Math.max(0, p.Tsl[c] - p.warmest); }
+                lidSolver.solve(warm, zero, H, new Float64Array(G), { maxCycles: 8, tol: 1e-3 });
+                for (let c = 0; c < G; c++) {
+                    if (!(p.lid[c] > 1e-6)) continue;
+                    const above = p.warmest + Math.max(0, H[c]) / p.lid[c] - p.Tsl[c];      // the lid's warmth over the ground's
+                    p.lid[c] *= 1 - P_.RAIN_LID_OPEN * land[c] * (1 - ramp(above, 0, P_.RAIN_LID_GAP));
+                }
+            }
+            p.lidRate = p.lid.map(x => Math.exp(-a * P_.RAIN_STABILITY * x));
         }
 
         const prof = { prep: performance.now() - t0, pass1: 0, ground: 0, pass2: 0, output: 0, newton1: 0, newton2: 0 };
@@ -454,7 +527,7 @@ export function columnWaterRain() {
          * land evaporates only the month's rain). Returns { P, E, balance }.
          */
         function solveAnchor(k, Wv, ground) {
-            const p = prep[k], Ws = p.Ws, rate = p.rate, lift = p.lift, beta = p.beta, faces = p.faces;
+            const p = prep[k], Ws = p.Ws, rate = p.rateT, lift = p.lift, beta = p.beta, faces = p.faces;
             // Rain-out rate and its slope in W. In the air: (Ws/τ)·rate·e^{a(r−1)}, continued linearly beyond R_MAX. Over
             // rising ground: the lifted water λ·W, of which less condenses the drier the air (it must first be lifted
             // to its condensation level): × e^{(a/2)(r−1)}.
@@ -470,6 +543,7 @@ export function columnWaterRain() {
             };
             solver.setRowDiffusion(p.Krow, p.Krow);
             const P = new Float64Array(G), E = new Float64Array(G);
+            setRate(p, Wv);
             for (let c = 0; c < G; c++) P[c] = rainOf(c, Wv[c]);
             // Newton steps. Where the air starts too dry the tangent is nearly flat and a full step would overshoot
             // enormously, so a step may raise the relative humidity by at most 2/a (rain × e² at most); steps down need
@@ -478,6 +552,7 @@ export function columnWaterRain() {
             let sp = 0, se = 0;
             const Wstar = new Float64Array(G);
             for (let it = 0; it < P_.RAIN_NEWTON; it++) {
+                if (it < 12) setRate(p, Wv);                       // (then held, so the steps settle)
                 for (let c = 0; c < G; c++) {
                     // land evaporation (Turc–Pike) from the water the ground holds: the month's rain (not its snow), the
                     // snow melting and the soil's store
@@ -550,6 +625,7 @@ export function columnWaterRain() {
                 }
             }
             prof.ground = performance.now() - tq; tq = performance.now();
+            if (P_.RAIN_LID_K > 0) for (let k = 0; k < K; k++) desertLid(prep[k], Wk[k]);
             results = Wk.map((Wa, k) => solveAnchor(k, Wa, ground[k]));
             prof.pass2 = performance.now() - tq; prof.newton2 = newton - prof.newton1; tq = performance.now();
         }

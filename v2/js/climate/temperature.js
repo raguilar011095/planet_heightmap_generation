@@ -19,7 +19,7 @@
 // at each grid cell's reference height (its mean land height), and the core lifts it to each terrain cell.
 
 import { LatLonGrid, coarsenField, refineField, refineForDrawing, fillAcross } from './grid.js';
-import { insolationTable, dailyInsolation, declination, SOLAR_CONSTANT } from './insolation.js';
+import { insolationTable, makeOrbit, earthLikeLatitude, SOLAR_CONSTANT } from './insolation.js';
 import { HelmholtzSolver } from './solver.js';
 import { PARAMS } from './config.js';
 import { tropicsWeight, gaussianSmooth } from './circulation.js';
@@ -30,16 +30,19 @@ const OMEGA = 2 * Math.PI / SECONDS_PER_YEAR;
 const AIR_COLUMN_HEAT_CAP = 1.0e7;          // J/m²/K — the atmosphere's heat capacity per unit area
 const SEAWATER_HEAT_CAP = 1025 * 3990;      // J/m³/K
 const R_PLANET = 6.371e6;
-const NT = 12;                              // samples per year for what is evaluated in time (≥ 5 for 2 harmonics)
 const OUTER = 4;                            // outer iterations (snow / ice, seasonal winds)
 const OUTER_WARM = 2;                       // … when starting from a previous run (temperature ↔ winds rounds)
+const OUTER_MAX = 40;                       // … and at most, for a world that has not settled by then (ice on the move):
+const OUTER_MAX_WARM = 12;                  //   (from a previous round, fewer: the winds and currents then answer first)
+const SETTLED_C = 0.1;                      //   it goes on while the yearly mean still moves this much an iteration (°C)
+const FROZEN_START_C = -45;                 // °C: where a world that starts frozen starts, everywhere
 const CC_SLOPE_25 = Math.exp(17.67 * 25 / 268.5) * 17.67 * 243.5 / (268.5 * 268.5);   // de_s/dT at 25 °C (relative units)
 const WET_RAIN_MM = 800;                    // yearly rain at which land is ~63 % wet (evaporation not limited by water)
 const BLOCK_FLOOR = 0.5;        // the share of a face that stays open over any ridge: the weather aloft
 const EXPOSURE_KM = 700;                    // km: how far upwind the sea still makes land maritime (e-folding) …
 const EXPOSURE_STEPS = 4;                   // … looked at over this many grid steps
-const CURRENT_ROW_DEG = 6;                  // °: the currents' warmth and cold are relative to the sea within this of latitude
 const AIR_CYCLES = 6;                       // multigrid cycles for the air masses (each month)
+const HOT_PEAK_C = 48, HOT_DAMPING = 0.5, HOT_RANGE_C = 60;      // °C, W/m²/K per °C, °C: very hot summers held back (see below)
 const DRY_LAPSE = 9.8;                      // °C/km: air carried up or down warms or cools at the dry adiabatic rate
 const AIR_STABLE_SUN = SOLAR_CONSTANT / 10; // W/m² daily sunlight (top of the air) below which land's air lies stable (≈ 45° in midwinter) …
 const AIR_MIXED_SUN = SOLAR_CONSTANT / 5;   // … and above which convection mixes it (≈ 25° in midwinter)
@@ -49,11 +52,15 @@ const WET_SUN_REF = 400;                    // W/m² of daily sunlight (top of t
 const evapShareRaw = (T) => { const t = Math.max(-40, Math.min(45, T)), d = 4098 * 0.6108 * Math.exp(17.27 * t / (t + 237.3)) / ((t + 237.3) ** 2); return d / (d + 0.0665); };
 const EVAP_SHARE_25 = evapShareRaw(25);
 const evapShare = (T) => evapShareRaw(T) / EVAP_SHARE_25;
+const TEMP_MOIST_MAX = 4;                    // the most the vapour's share of the heat transport can grow
+const VAPOUR_SOFT_C = 3;                    // °C: how gradually the heat to space flattens about TEMP_VAPOUR_C
 const CLOUD_RAIN_MM = 100;                  // mm/month of rain at which land is ~63 % cloud-covered
-const WEAK_SUN = SOLAR_CONSTANT / 8;        // W/m² — half the planet's mean sunlight: below it, inversions form
+const MELT_SHARE = 0.4;                     // share of the year under snow or ice from which melting holds the whole summer back
+const WEAK_SUN = SOLAR_CONSTANT / 8;        // W/m² — half Earth's mean sunlight: below it, inversions form
 
 /**
- * The temperature stage. Options: { tiltDeg = 23.44 }.
+ * The temperature stage. From ctx.options: the orbit (insolation.js ORBIT_DEFAULTS), greenhouseWm2, and startFrozen
+ * (begin as a snowball: the world stays one if its sunlight cannot melt it).
  * Returns stage(ctx, winds, init?) → { T (K anchors × G, °C at reference height), monthly (12 × G, same), monthlySL
  * (12 × G, sea level), iceFrac (G, share of the year a cell is snow- or ice-covered), state, timing }.
  * init: a previous run's `state` (same settings) to start from — used when temperature and winds are iterated
@@ -61,14 +68,16 @@ const WEAK_SUN = SOLAR_CONSTANT / 8;        // W/m² — half the planet's mean 
  * rain: monthly rain (12 × G, mm/month, core grid) from the rain stage, or null — then clouds shade rainy land and
  * leave dry land in full sun.
  */
-export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
+export function energyBalanceTemperature() {
     return (ctx, winds, init = null, qflux = null, rain = null, ocean = null) => {
+        const orbit = makeOrbit(ctx.options);
+        const NT = orbit.harmonics > 2 ? 24 : 12;      // samples per year for what is evaluated in time (≥ 2 × harmonics + 1)
         const t0 = performance.now();
         const P = { ...PARAMS };
         // (the pages' Greenhouse: a radiative forcing, W/m² — the planet's heat to space lowered (or raised) as more (or
         // less) greenhouse gas would; ≈ 0.5 °C per W/m² before the snow, ice and seas answer. They amplify a cooling far
-        // more than a warming — on Earth −10 W/m² cools the planet ≈ 8 °C, +10 warms it ≈ 6 °C — and past −20 W/m² the
-        // ice runs away: sea ice on a quarter of the sea at −20, nearly all of it at −28, a snowball at −30)
+        // more than a warming — on Earth −10 W/m² cools the planet ≈ 8 °C, +10 warms it ≈ 7 °C — and past −20 W/m² the
+        // ice runs away: a snowball by −25)
         P.TEMP_OLR_A -= ctx.options?.greenhouseWm2 ?? 0;
         const core = ctx.grid;
         const ratio = Math.round(P.TEMP_GRID_DEG / core.step);
@@ -86,12 +95,19 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
         const uBar = new Float64Array(G), vBar = new Float64Array(G);
         for (let m = 0; m < 12; m++) for (let c = 0; c < G; c++) { uBar[c] += uM[m * G + c] / 12; vBar[c] += vM[m * G + c] / 12; }
         // winds at the NT sample times (linear between mid-month values)
+        const gamma = P.TEMP_WIND_CARRY * AIR_COLUMN_HEAT_CAP;
+        const seasonMax = gamma ? 0.8 * 2 * Math.sqrt(P.TEMP_OLR_B * Math.min(P.TEMP_DIFFUSIVITY_EW, P.TEMP_DIFFUSIVITY)) * R_PLANET / gamma : Infinity;
         const uT = new Float64Array(NT * G), vT = new Float64Array(NT * G);
         for (let k = 0; k < NT; k++) {
             const pos = 12 * k / NT - 0.5, m0 = Math.floor(pos), f = pos - m0, a = ((m0 % 12) + 12) % 12, b = (a + 1) % 12;
             for (let c = 0; c < G; c++) {
                 uT[k * G + c] = (1 - f) * uM[a * G + c] + f * uM[b * G + c] - uBar[c];
                 vT[k * G + c] = (1 - f) * vM[a * G + c] + f * vM[b * G + c] - vBar[c];
+                // (the seasonal wind's heat is taken from the last iteration's temperatures, which settles only while the wind
+                // carries less than the air spreads and radiates: |u| < 2√(B·D)·R/γ ≈ 15 m/s. Earth's stay under 10; a steeply
+                // tilted planet on a stretched orbit has 25 and more, and ran away to infinite temperatures)
+                const sp = Math.hypot(uT[k * G + c], vT[k * G + c]);
+                if (sp > seasonMax) { uT[k * G + c] *= seasonMax / sp; vT[k * G + c] *= seasonMax / sp; }
             }
         }
 
@@ -129,9 +145,11 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
         }
 
         // Sunlight and base albedo per row
-        const Q = insolationTable(g.lat, tiltDeg, NT);
+        const Q = insolationTable(g.lat, orbit, NT);
         const albBase = new Float64Array(h);
-        for (let j = 0; j < h; j++) { const x = Math.sin(g.lat[j] * Math.PI / 180); albBase[j] = P.TEMP_ALBEDO + P.TEMP_ALBEDO_LAT * (1.5 * x * x - 0.5); }
+        // (a low sun is reflected more, by the clouds and the sea alike: by how high it stands, not by latitude itself)
+        const sunLat = earthLikeLatitude(g.lat, orbit);
+        for (let j = 0; j < h; j++) { const x = Math.sin(sunLat[j] * Math.PI / 180); albBase[j] = P.TEMP_ALBEDO + P.TEMP_ALBEDO_LAT * (1.5 * x * x - 0.5); }
         // (and the surface's own variety about that: smooth fractal noise by geographic position, a fixed size in km — an
         // input like the rest, which the heat's spread and the snow and ice then work through)
         const albVary = new Float64Array(G);
@@ -145,7 +163,6 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
                 }
             }
         }
-        const gamma = P.TEMP_WIND_CARRY * AIR_COLUMN_HEAT_CAP;
         const Cl = P.TEMP_LAND_HEAT_CAP, Co = SEAWATER_HEAT_CAP * P.TEMP_OCEAN_MIX_M;
         // Large-scale height effect per cell (the core applies the standard rate below the grid): sunlit plateaus
         // cool gently with height, ground snowy most of the year like an ice sheet — blended by the snow's duration.
@@ -168,6 +185,9 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
 
         // Harmonics of sea-level temperature: T(t) = c0 + 2·Re(c1·e^{iθ}) + 2·Re(c2·e^{2iθ}), θ = 2π·t/12
         const c0 = new Float64Array(G), c1r = new Float64Array(G), c1i = new Float64Array(G), c2r = new Float64Array(G), c2i = new Float64Array(G);
+        // (and the third and fourth, where the orbit's seasons are too sharp for two: each {n, r, i} with its forcing fr, fi)
+        const more = []; for (let n = 3; n <= orbit.harmonics; n++) more.push({ n, r: new Float64Array(G), i: new Float64Array(G), fr: new Float64Array(G), fi: new Float64Array(G) });
+        const addMore = (T, th) => { for (const H of more) { const co = 2 * Math.cos(H.n * th), sn = 2 * Math.sin(H.n * th), r = H.r, i = H.i; for (let c = 0; c < G; c++) T[c] += r[c] * co - i[c] * sn; } };
         for (let j = 0; j < h; j++) {
             let q = 0; for (let k = 0; k < NT; k++) q += Q[k * h + j] / NT;
             const t = Math.max(-40, Math.min(35, (q * (1 - albBase[j]) - P.TEMP_OLR_A) / P.TEMP_OLR_B));
@@ -177,7 +197,11 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
         const warm = !!(init && init.step === g.step && init.c0.length === G);
         if (warm) {
             c0.set(init.c0); c1r.set(init.c1r); c1i.set(init.c1i); c2r.set(init.c2r); c2i.set(init.c2i); snowYear.set(init.snowYear);
+            if (init.more?.length === more.length) more.forEach((H, k) => { H.r.set(init.more[k].r); H.i.set(init.more[k].i); });
             if (init.perennial) perennial.set(init.perennial); else for (let c = 0; c < G; c++) perennial[c] = iceSheet(snowYear[c]);
+        } else if (ctx.options?.startFrozen) {
+            c0.fill(FROZEN_START_C);
+            for (let c = 0; c < G; c++) if (landFrac[c] > 0) { snowYear[c] = 1; perennial[c] = 1; }
         } else if (P.TEMP_ICE_START_C > -Infinity) {
             // An ice sheet keeps itself cold — its whiteness, its height — so cold land can carry one through summers that
             // bare ground there would not survive: two steady states. Started from bare ground the snow-and-ice rounds
@@ -191,10 +215,14 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
         const qEbm = qflux ? coarsen(core, g, ratio, qflux) : null;
         // … or, when the ocean has seasons (ocean.js: the monsoon seas' currents, the month's upwelling), each month's:
         // at each sample time t = 12k/NT months, between the mid-month values either side
-        let qAt = null;
+        let qAt = null, ease = null;
         if (ocean?.monthly?.qflux) {
             const qm = [];
             for (let m = 0; m < 12; m++) qm.push(coarsen(core, g, ratio, ocean.monthly.qflux.subarray(m * core.size, (m + 1) * core.size)));
+            if (ocean.monthly.ease) {
+                ease = coarsen(core, g, ratio, ocean.monthly.ease);
+                for (let m = 0; m < 12; m++) { const b = coarsen(core, g, ratio, ocean.monthly.base.subarray(m * core.size, (m + 1) * core.size)); for (let c = 0; c < G; c++) qm[m][c] += ease[c] * b[c]; }
+            }
             qAt = new Float64Array(NT * G);
             for (let k = 0; k < NT; k++) {
                 const pos = 12 * k / NT - 0.5, m0 = Math.floor(pos), fm = pos - m0, ma = ((m0 % 12) + 12) % 12, mb = (ma + 1) % 12;
@@ -203,6 +231,31 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
         }
 
         const solver = new HelmholtzSolver(g, P.TEMP_DIFFUSIVITY, P.TEMP_DIFFUSIVITY_EW);
+        // How well the air spreads heat, by latitude. Two things change it from world to world:
+        //  • Warm air carries far more water, and the heat it gives up where it condenses: TEMP_MOIST_SHARE of the
+        //    transport follows the vapour the planet's air can hold (Clausius–Clapeyron at its mean temperature, against
+        //    Earth's TEMP_MOIST_REF_C). A hothouse evens out its poles; a cold, dry world keeps its heat in the tropics.
+        //  • Inside the Hadley cells the overturning air itself carries the heat: × (1 + TEMP_HADLEY_BOOST) about the
+        //    rain belt (tropicsWeight, the year's belts), so the tropics come out flat.
+        const spreadRow = new Float64Array(h), dNS = new Float64Array(h), dEW = new Float64Array(h);
+        const spreadHeat = () => {
+            let s = 0, a = 0;
+            for (let j = 0; j < h; j++) { const cw = Math.cos(g.lat[j] * Math.PI / 180); for (let i = 0; i < w; i++) { s += c0[j * w + i] * cw; a += cw; } }
+            const sat = (T) => { const t = Math.max(-60, Math.min(50, T)); return Math.exp(17.67 * t / (t + 243.5)); };
+            const moist = 1 - P.TEMP_MOIST_SHARE + P.TEMP_MOIST_SHARE * Math.min(TEMP_MOIST_MAX, sat(s / a) / sat(P.TEMP_MOIST_REF_C));
+            for (let j = 0; j < h; j++) {
+                spreadRow[j] = moist * (1 + P.TEMP_HADLEY_BOOST * tropicsWeight(g.lat[j], beltYear.itcz, beltYear.hiN, beltYear.hiS));
+                dNS[j] = P.TEMP_DIFFUSIVITY * spreadRow[j]; dEW[j] = P.TEMP_DIFFUSIVITY_EW * spreadRow[j];
+            }
+            solver.setRowDiffusion(dEW, dNS);
+        };
+        // Heat radiated to space, A + B·T, flattens over hot ground: the air there holds so much water vapour that
+        // little of what the ground adds gets out (Koll & Cronin 2018; the Simpson–Nakajima limit). Each degree past
+        // ≈ TEMP_VAPOUR_C lets out only TEMP_VAPOUR_B more, so a hot world runs hotter — the water-vapour feedback beyond
+        // the part B already has in it. (Linearised about the last iteration: slope and offset per cell. It stops short of
+        // a runaway greenhouse: the slope never falls to zero.)
+        const olr = (T) => { const x = (T - P.TEMP_VAPOUR_C) / VAPOUR_SOFT_C; return x < -12 ? 0 : (P.TEMP_OLR_B - P.TEMP_VAPOUR_B) * VAPOUR_SOFT_C * (x > 30 ? x : Math.log1p(Math.exp(x))); };
+        const olrSlope = (T) => { const x = (T - P.TEMP_VAPOUR_C) / VAPOUR_SOFT_C; return x < -12 ? 0 : (P.TEMP_OLR_B - P.TEMP_VAPOUR_B) / (1 + Math.exp(-x)); };
         // Mountains block the air near the ground, and the heat it carries and mixes, between the lowlands on either
         // side (the Himalaya keeps Tibet's cold out of India; the Sierra and Cascades keep the Pacific's air out of the
         // Great Basin; the Andes part Chile from Argentina). Each face between two cells is open by
@@ -229,6 +282,7 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
             for (let k = 0; k < n; k++) {
                 const th = 2 * Math.PI * (k + phase) / n, f = Tn.subarray(k * G, (k + 1) * G);
                 for (let c = 0; c < G; c++) f[c] = (1 - landFrac[c]) * (c0[c] + 2 * (c1r[c] * Math.cos(th) - c1i[c] * Math.sin(th)) + 2 * (c2r[c] * Math.cos(2 * th) - c2i[c] * Math.sin(2 * th)));
+                for (const H of more) { const a = 2 * Math.cos(H.n * th), b = 2 * Math.sin(H.n * th); for (let c = 0; c < G; c++) f[c] += (1 - landFrac[c]) * (H.r[c] * a - H.i[c] * b); }
                 if (sp > 0) { gaussianSmooth(g, f, tmpS, sp); for (let c = 0; c < G; c++) f[c] = wS[c] > 1e-3 ? f[c] / wS[c] : 0; }
                 else for (let c = 0; c < G; c++) f[c] = landFrac[c] < 1 ? f[c] / (1 - landFrac[c]) : 0;
             }
@@ -268,8 +322,12 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
         const stats = [];
         const prof = { setup: performance.now() - t0, forcing: 0, operator: 0, solve: 0, output: 0 };
         let tp;
-        for (let it = 0; it < outer; it++) {
+        const prev0 = new Float64Array(G);
+        for (let it = 0, last = outer - 1; it <= last; it++) {
             tp = performance.now();
+            prev0.set(c0);
+            spreadHeat();
+            for (const H of more) { H.fr.fill(0); H.fi.fill(0); }
             F0.fill(0); F1r.fill(0); F1i.fill(0); F2r.fill(0); F2i.fill(0); iceYear.fill(0); seaIceYear.fill(0);
             snowYearPrev.set(snowYear); snowYear.fill(0);
             for (let c = 0; c < G; c++) {
@@ -280,6 +338,7 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
             for (let k = 0; k < NT; k++) {
                 const th = 2 * Math.PI * k / NT, co = Math.cos(th), sn = Math.sin(th), co2 = Math.cos(2 * th), sn2 = Math.sin(2 * th);
                 for (let c = 0; c < G; c++) Tk[c] = c0[c] + 2 * (c1r[c] * co - c1i[c] * sn) + 2 * (c2r[c] * co2 - c2i[c] * sn2);
+                addMore(Tk, th);
                 for (let j = 0; j < h; j++) {
                     const q = Q[k * h + j], ab = albBase[j];
                     const sx = 1 / (R_PLANET * Math.cos(g.lat[j] * Math.PI / 180) * dRad), sy = 1 / (R_PLANET * dRad);
@@ -307,6 +366,7 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
                         }
                         if (qAt) gF += qAt[k * G + c] * (1 - f);
                         F0[c] += gF; F1r[c] += gF * co; F1i[c] -= gF * sn; F2r[c] += gF * co2; F2i[c] -= gF * sn2;
+                        for (const H of more) { H.fr[c] += gF * Math.cos(H.n * th); H.fi[c] -= gF * Math.sin(H.n * th); }
                         iceYear[c] += (f * sL + (1 - f) * sO) / NT;
                         seaIceYear[c] += sO / NT;
                     }
@@ -314,6 +374,9 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
             }
             for (let c = 0; c < G; c++) {
                 F0[c] = F0[c] / NT - P.TEMP_OLR_A + (qEbm && !qAt ? qEbm[c] * (1 - landFrac[c]) : 0); F1r[c] /= NT; F1i[c] /= NT; F2r[c] /= NT; F2i[c] /= NT;
+                for (const H of more) { H.fr[c] /= NT; H.fi[c] /= NT; }
+                const less = olrSlope(c0[c]);                                        // the heat to space about this cell's mean
+                sr[c] = P.TEMP_OLR_B - less + (ease ? ease[c] * (1 - landFrac[c]) : 0); F0[c] += olr(c0[c]) - less * c0[c];
                 const Cs = Co * (1 - seaIceYear[c]) + Cl * seaIceYear[c];            // frozen sea stores little heat
                 C[c] = landFrac[c] * Cl + (1 - landFrac[c]) * Cs;
             }
@@ -326,15 +389,23 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
                 const wt = tropicsWeight(g.lat[j], beltYear.itcz, beltYear.hiN, beltYear.hiS);
                 for (let i = 0; i < w; i++) {
                     const c = j * w + i;
-                    if (wt === 0) { srSeason[c] = P.TEMP_OLR_B; continue; }
+                    if (wt === 0) { srSeason[c] = sr[c]; continue; }
                     const t = Math.max(-40, Math.min(40, c0[c])), es = Math.exp(17.67 * t / (t + 243.5));
                     const cc = es * 17.67 * 243.5 / ((t + 243.5) ** 2) / CC_SLOPE_25;
                     const wet = (1 - landFrac[c]) * (1 - seaIceYear[c]) + landFrac[c] * (landWet ? landWet[c] : 0.5);
-                    srSeason[c] = P.TEMP_OLR_B + P.TEMP_EVAP_DAMPING * wt * cc * wet;
+                    srSeason[c] = sr[c] + P.TEMP_EVAP_DAMPING * wt * cc * wet;
                 }
-            } else srSeason.fill(P.TEMP_OLR_B);
-            const relax = it === 0 && !warm ? 1 : 0.8;
-            const tol = it === outer - 1 ? 1e-4 : 1e-3;
+            } else srSeason.set(sr);
+            // Very hot ground and seas lose heat ever faster (convection, evaporation, radiation as T⁴): where the year's hottest
+            // month would pass HOT_PEAK_C, each degree past it holds the seasons HOT_DAMPING harder. (Earth's stay below; the
+            // polar summers of a tipped-over planet, lit day and night, do not.)
+            for (let c = 0; c < G; c++) {
+                let peak = c0[c] + 2 * Math.hypot(c1r[c], c1i[c]) + 2 * Math.hypot(c2r[c], c2i[c]);
+                for (const H of more) peak += 2 * Math.hypot(H.r[c], H.i[c]);
+                if (peak > HOT_PEAK_C) srSeason[c] += HOT_DAMPING * Math.min(HOT_RANGE_C, peak - HOT_PEAK_C);
+            }
+            const relax = it === 0 && !warm ? 1 : it < (warm ? 3 : 7) ? 0.8 : 0.5;          // (a world that swings about its answer: smaller steps)
+            const tol = it >= outer - 1 ? 1e-4 : 1e-3;
             prof.forcing += performance.now() - tp;
             const solveWith = (srArr, sigmaI, fr, fi, xr, xi) => {
                 let ta = performance.now();
@@ -350,7 +421,14 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
             const n1 = solveWith(srSeason, si, F1r, F1i, c1r, c1i);
             for (let c = 0; c < G; c++) si[c] = 2 * OMEGA * C[c];
             const n2 = solveWith(srSeason, si, F2r, F2i, c2r, c2i);
-            stats.push({ it, cycles: [n0.cycles, n1.cycles, n2.cycles] });
+            for (const H of more) {
+                for (let c = 0; c < G; c++) si[c] = H.n * OMEGA * C[c];
+                solveWith(srSeason, si, H.fr, H.fi, H.r, H.i);
+            }
+            let moved = 0, area = 0;
+            for (let j = 0; j < h; j++) { const cw = Math.cos(g.lat[j] * Math.PI / 180); for (let i = 0; i < w; i++) { const c = j * w + i; moved += cw * Math.abs(c0[c] - prev0[c]); area += cw; } }
+            stats.push({ it, cycles: [n0.cycles, n1.cycles, n2.cycles], moved: moved / area });
+            if (it === last && moved / area > SETTLED_C && last < (warm ? OUTER_MAX_WARM : OUTER_MAX) - 1) last++;
         }
         tp = performance.now();
 
@@ -388,49 +466,26 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
             if (ws > 0) inland[c] = 1 - calm * s / ws;
         }
 
-        // The sea's own warmth below the energy balance's scale (which would spread it over thousands of km): a current
-        // keeps TEMP_CURRENT_MEMORY of the temperature of the latitudes its water comes from (the ocean stage's
-        // `carried`: poleward currents warm, equatorward ones cold). (Upwelling stays in the energy balance's ocean heat:
-        // added here too, the equatorial cold tongue bent the trade winds and the Peru coast's the South American rain.)
-        // The winds carry it onto the land downwind: TEMP_COAST_CARRY × the sea's anomaly along the land's upwind path
-        // (mild Norway and north-west Europe; cool California, Peru and Namibia coasts). With it the rain stage sees
-        // warm and cold seas: more evaporation and unstable air off warm ones, stable air off cold ones.
-        if (ocean?.carried && P.TEMP_CURRENT_MEMORY > 0) {
-            // (the whole anomaly, not only where it departs from its region: the eastern half of a gyre is cold as a
-            // whole. But each latitude's sea keeps its mean — warm and cold relative to their latitude: the broad slow
-            // equatorward half of a gyre covers more sea than its narrow poleward current, so the anomaly's own mean
-            // would cool the subtropical seas ≈ 1 K and take the tropics' land rain to the sea. The mean is taken over
-            // ±CURRENT_ROW_DEG of latitude, so a narrow sea between continents keeps its anomaly.)
-            const seaAnom = new Float64Array(G);
-            const carriedE = coarsen(core, g, ratio, ocean.carried);
-            const rowSum = new Float64Array(h), rowArea = new Float64Array(h);
-            for (let j = 0; j < h; j++) {
-                for (let i = 0; i < w; i++) {
-                    const c = j * w + i, s = (1 - landFrac[c]) * (1 - seaIceYear[c]);
-                    if (!(s > 0)) continue;
-                    seaAnom[c] = P.TEMP_CURRENT_MEMORY * carriedE[c];
-                    rowSum[j] += s * seaAnom[c]; rowArea[j] += s;
-                }
-            }
-            const band = Math.max(0, Math.round(CURRENT_ROW_DEG / g.step));
-            for (let j = 0; j < h; j++) {
-                let sum = 0, area = 0;
-                for (let k = Math.max(0, j - band); k <= Math.min(h - 1, j + band); k++) { sum += rowSum[k]; area += rowArea[k]; }
-                const mean = area > 0 ? sum / area : 0;
-                for (let i = 0; i < w; i++) { const c = j * w + i; if (seaAnom[c]) seaAnom[c] -= mean; }
-            }
+        // The sea's own warmth and cold (the ocean stage's surface layer: its currents, upwelling and winds), over the energy
+        // balance's, which would spread it over thousands of km. The winds carry it onto the land downwind: TEMP_COAST_CARRY ×
+        // the sea's anomaly along the land's upwind path (mild Norway and north-west Europe; cool California, Peru and Namibia
+        // coasts). With it the rain stage sees warm and cold seas: more evaporation and unstable air off warm ones, stable air
+        // off cold ones.
+        const anomS = ocean?.monthly?.anom ? new Float64Array(12 * G) : null, seaAnom = anomS && new Float64Array(12 * G), baseS = new Float32Array(12 * G), sstS = new Float32Array(12 * G);
+        if (anomS) {
+            const ups = [];
+            for (let m = 0; m < 12; m++) seaAnom.set(coarsen(core, g, ratio, ocean.monthly.anom.subarray(m * core.size, (m + 1) * core.size)), m * G);
+            anomS.set(seaAnom);
             for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-                const c = j * w + i, f = landFrac[c];
-                let carried = 0;
-                if (f > 0 && P.TEMP_COAST_CARRY > 0) {
-                    let s = 0, ws2 = 0;
-                    const calm = upwind(j, i, (q, wk) => { s += wk * (1 - landFrac[q]) * seaAnom[q]; ws2 += wk; });
-                    if (ws2 > 0) carried = P.TEMP_COAST_CARRY * calm * s / ws2;
+                const c = j * w + i, f = landFrac[c]; if (!(f > 0)) continue;
+                ups.length = 0; let ws2 = 0;
+                const calm = upwind(j, i, (q, wk) => { ups.push(q, wk); ws2 += wk; });
+                for (let m = 0; m < 12; m++) {
+                    let s = 0; for (let n = 0; n < ups.length; n += 2) { const q = ups[n]; s += ups[n + 1] * (1 - landFrac[q]) * (landFrac[q] < 0.5 ? seaAnom[m * G + q] : 0); }
+                    anomS[m * G + c] = (1 - f) * anomS[m * G + c] + (ws2 > 0 ? f * P.TEMP_COAST_CARRY * calm * s / ws2 : 0);
                 }
-                c0[c] += (1 - f) * (1 - seaIceYear[c]) * seaAnom[c] + f * carried;
             }
         }
-
         if (P.TEMP_LOCAL_K > 0) {
             const ar = new Float64Array(G), ai = new Float64Array(G), sr2 = new Float64Array(G), si2 = new Float64Array(G), tmpS = new Float64Array(G);
             // (not over ice sheets: the ice holds their summers near freezing)
@@ -448,6 +503,7 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
             };
             addLocal(1, F1r, F1i, c1r, c1i);
             addLocal(2, F2r, F2i, c2r, c2i);
+            for (const H of more) addLocal(H.n, H.fr, H.fi, H.r, H.i);
         }
 
         // Air masses: continentality along the wind. The energy balance spreads heat alike in every direction, but a
@@ -468,13 +524,12 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
         const airMass = (t, T) => {
             let A = airCache.get(t);
             if (!A) {
-                const delta = declination(t, tiltDeg);
                 const pos = t - 0.5, m0 = Math.floor(pos), fm = pos - m0, ma = ((m0 % 12) + 12) % 12, mb = (ma + 1) % 12;
                 const day = 86400, sSea = 1 / (P.TEMP_AIR_SEA_DAYS * day);
                 for (let j = 0; j < h; j++) {
                     // stable where the ground loses more heat than the sun gives it (winter poleward of ≈ 45°): below
                     // AIR_STABLE_SUN of daily sunlight, mixed above AIR_MIXED_SUN
-                    const q = dailyInsolation(g.lat[j] * Math.PI / 180, delta);
+                    const q = orbit.sun(g.lat[j] * Math.PI / 180, t);
                     let x = (AIR_MIXED_SUN - q) / (AIR_MIXED_SUN - AIR_STABLE_SUN); x = x <= 0 ? 0 : x >= 1 ? 1 : x;
                     const dark = x * x * (3 - 2 * x), sLand = 1 / ((P.TEMP_AIR_SUN_DAYS + (P.TEMP_AIR_DARK_DAYS - P.TEMP_AIR_SUN_DAYS) * dark) * day);
                     for (let i = 0; i < w; i++) {
@@ -501,13 +556,14 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
         const tmp = new Float64Array(G);
         const surfaceAt = (t, withInversion) => {
             const th = 2 * Math.PI * t / 12, co = Math.cos(th), sn = Math.sin(th), co2 = Math.cos(2 * th), sn2 = Math.sin(2 * th);
-            const delta = declination(t, tiltDeg);
             const pos = t - 0.5, m0 = Math.floor(pos), fm = pos - m0, ma = ((m0 % 12) + 12) % 12, mb = (ma + 1) % 12;
             const U0sq = P.TEMP_INVERSION_WIND * P.TEMP_INVERSION_WIND;
             for (let c = 0; c < G; c++) tmp[c] = c0[c] + 2 * (c1r[c] * co - c1i[c] * sn) + 2 * (c2r[c] * co2 - c2i[c] * sn2);
+            addMore(tmp, th);
+            if (anomS) for (let c = 0; c < G; c++) tmp[c] += (1 - seaIceYear[c]) * ((1 - fm) * anomS[ma * G + c] + fm * anomS[mb * G + c]);
             if (airSolver) airMass(t, tmp);
             for (let j = 0; j < h; j++) {
-                const q = dailyInsolation(g.lat[j] * Math.PI / 180, delta);
+                const q = orbit.sun(g.lat[j] * Math.PI / 180, t);
                 let x = 1 - q / WEAK_SUN; x = x <= 0 ? 0 : x >= 1 ? 1 : x;
                 const dark = x * x * (3 - 2 * x);
                 // Polar summers held back, by the ground like the inversion: near the poles the summer's heat goes into
@@ -518,8 +574,8 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
                 // cost Europe's climate.)
                 let px = withInversion && P.TEMP_POLAR_SUMMER_DAMP > 0 ? (Math.abs(g.lat[j]) - P.TEMP_POLAR_FROM_DEG) / (P.TEMP_POLAR_FULL_DEG - P.TEMP_POLAR_FROM_DEG) : 0;
                 px = px <= 0 ? 0 : px >= 1 ? 1 : px * px * (3 - 2 * px);
-                const keep = 1 - P.TEMP_POLAR_SUMMER_DAMP * px;
-                if (px > 0) for (let i = 0; i < w; i++) { const c = j * w + i; if (tmp[c] > c0[c]) tmp[c] = c0[c] + (tmp[c] - c0[c]) * keep; }
+                // (only as far as there is snow or ice to melt: a pole bare most of the year — a hothouse, a steep tilt — warms freely)
+                if (px > 0) for (let i = 0; i < w; i++) { const c = j * w + i; if (tmp[c] > c0[c]) tmp[c] = c0[c] + (tmp[c] - c0[c]) * (1 - P.TEMP_POLAR_SUMMER_DAMP * px * Math.min(1, iceYear[c] / MELT_SHARE)); }
                 for (let i = 0; i < w; i++) {
                     const c = j * w + i;
                     let T = tmp[c];
@@ -551,6 +607,10 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
         const monthlySL = new Float32Array(12 * core.size), monthly = new Float32Array(12 * core.size);
         const inversion = new Float32Array(12 * core.size);
         for (let m = 0; m < 12; m++) {
+            const th = 2 * Math.PI * (m + 0.5) / 12, b = new Float64Array(G);
+            for (let c = 0; c < G; c++) b[c] = c0[c] + 2 * (c1r[c] * Math.cos(th) - c1i[c] * Math.sin(th)) + 2 * (c2r[c] * Math.cos(2 * th) - c2i[c] * Math.sin(2 * th));
+            addMore(b, th); baseS.set(b, m * G);
+            for (let c = 0; c < G; c++) sstS[m * G + c] = Math.max(-1.8, b[c] + (seaAnom ? (1 - seaIceYear[c]) * seaAnom[m * G + c] : 0));
             const sl = surfaceAt(m + 0.5, false);
             refine(g, core, ratio, sl, monthlySL, m * core.size);
             const air = surfaceAt(m + 0.5, true);                     // (surfaceAt's buffer is shared: sl is done with)
@@ -591,11 +651,10 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
             const lf = ctx.surface.landFrac, N = core.size, cw = core.w, ch = core.h;
             const sunAt = new Float64Array(ch), belts = winds?.belts;
             const adjust = (out, off, t) => {
-                const delta = declination(t, tiltDeg);
                 const pos = t - 0.5, m0 = Math.floor(pos), f = pos - m0, a = ((m0 % 12) + 12) % 12, b = (a + 1) % 12;
                 const bl = (key, def) => belts ? (1 - f) * belts[a][key] + f * belts[b][key] : def;
                 const itcz = bl('itcz', 0), hiN = bl('hiN', 30), hiS = bl('hiS', -30);
-                for (let j = 0; j < ch; j++) sunAt[j] = tropicsWeight(core.lat[j], itcz, hiN, hiS) * dailyInsolation(core.lat[j] * Math.PI / 180, delta) / WET_SUN_REF;
+                for (let j = 0; j < ch; j++) sunAt[j] = tropicsWeight(core.lat[j], itcz, hiN, hiS) * orbit.sun(core.lat[j] * Math.PI / 180, t) / WET_SUN_REF;
                 for (let c = 0; c < N; c++) {
                     const s = sunAt[(c / cw) | 0];
                     if (!(lf[c] > 0) || s === 0) continue;
@@ -650,8 +709,8 @@ export function energyBalanceTemperature({ tiltDeg = 23.44 } = {}) {
             refineForDrawing(g, core, ratio, domeG, domeDraw, 0, landCoarse, 0, Infinity);   // (from the land; an island far out, its own)
             return (drawn = { seaSL, seaIceOpen, domeDraw });
         };
-        const state = { step: g.step, c0, c1r, c1i, c2r, c2i, snowYear, perennial };
-        const out = { T, monthly, monthlySL, iceFrac: iceCore, domeKm: domeCore, inversion, state, solverStats: stats, profile: prof, ms: performance.now() - t0, source: 'energy balance' };
+        const state = { step: g.step, c0, c1r, c1i, c2r, c2i, more, snowYear, perennial };
+        const out = { seaBase: baseS, sst: sstS, T, monthly, monthlySL, iceFrac: iceCore, domeKm: domeCore, inversion, state, solverStats: stats, profile: prof, ms: performance.now() - t0, source: 'energy balance' };
         return Object.defineProperties(out, {
             seaIce: { get: seaIceOf, enumerable: true },
             seaIceOpen: { get: () => drawnOf().seaIceOpen, enumerable: true },
