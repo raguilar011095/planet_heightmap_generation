@@ -238,6 +238,7 @@
 }
 #reseedBtn { font-size: 15px; }
 
+@media (max-width: 380px) { #timeline .evo-time { font-size: 15px; } #timeline #rate { width: 88px; padding-left: 8px; font-size: 12px; } }
 @media (max-width: 768px) {
     /* above the collapsed bottom sheet, full width: the track on a row of its own, the buttons beneath */
     .evo-timeline {
@@ -252,7 +253,7 @@
     .evo-track input[type=range]::-webkit-slider-thumb { margin-top: 14px; }
     .evo-play { width: 44px; height: 44px; }
     #timeline .evo-badge { display: none; }   /* (the sheet's line says Preview or Detailed) */
-    .evo-time { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; font-size: 18px; }
+    .evo-time { flex: 1 1 56px; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; font-size: 18px; }
     .evo-timeline select { min-height: 44px; }
     #finishCells, #rate, #quality, #simCells, #terrainCells, #ending { min-height: 44px; }
     .evo-card-btn, .evo-card-ghost { min-height: 48px; }
@@ -261,12 +262,13 @@
     #ui { width: auto; max-height: 70vh; }
     /* the collapsed sheet shows the moment and what is going on; open, the header instead */
     .evo-sheet-line {
-        display: block; height: 22px; margin: -4px 0 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        display: block; flex: none; height: 22px; margin: -4px 0 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         font-size: 13px; color: var(--ui-body); font-variant-numeric: tabular-nums;
     }
     #ui:not(.collapsed) .evo-sheet-line { display: none; }
     #exportCard select, #exportCard .btn-primary, #exportCard .btn-ghost { min-height: 44px; }
     .evo-act { min-height: 44px; }
+    #timeline .evo-act { min-width: 104px; padding-left: 8px; padding-right: 8px; }     /* (Update the land beside the time, not under it) */
     #exportClose { min-width: 44px; min-height: 44px; top: 4px; right: 6px; }
     #ui .toggle-label { min-height: 44px; }
     #info { display: none; }

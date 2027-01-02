@@ -251,7 +251,10 @@ export function mountClimatePanel(body, { summary = null, note = '', onInput = (
 export function openClimateSection() {
     const ui = document.getElementById('ui'), section = document.getElementById('climateSection');
     if (!ui || !section) return;
-    if (ui.classList.contains('collapsed')) document.getElementById(getComputedStyle(document.getElementById('sheetHandle') ?? ui).display !== 'none' && matchMedia('(max-width: 768px)').matches ? 'sheetHandle' : 'sidebarToggle')?.click();
+    if (ui.classList.contains('collapsed')) {
+        // (a phone: the bottom sheet up — its handle answers a finger, not a click; else the side panel's own button)
+        if (matchMedia('(max-width: 768px)').matches) ui.classList.remove('collapsed'); else document.getElementById('sidebarToggle')?.click();
+    }
     section.open = true;
     requestAnimationFrame(() => {
         section.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });

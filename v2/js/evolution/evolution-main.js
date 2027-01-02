@@ -919,8 +919,8 @@ function updateClimateUi() {
         const what = view.layer === 'satellite' ? 'Satellite view comes' : GEOLOGY_LAYERS.has(view.layer) ? 'Geology views come' : 'Food views come';
         text = fjob ? `Adding detail to ${fjob.frame.time.toFixed(0)} Myr…` : again ? `${t} Myr was detailed before its geology was: press Update the land to see it`
             : `The ${what} with detail: press Add detail to see ${view.layer === 'satellite' ? 'it' : 'them'}`;
-    } else if (frame && CLIMATE_SUB.has(view.layer) && !have && (!shown || job)) {
-        text = job && (shown || lastClimateOf(frame)) ? 'Working out the new climate…' : job ? `Working out the climate of ${job.frame.time.toFixed(0)} Myr…` : playing ? 'Pause on a moment to see its climate' : `No climate for ${t} Myr`;
+    } else if (frame && CLIMATE_SUB.has(view.layer) && !have && (!shown || job || (b.finishJob && climateStale(fin)))) {
+        text = shown && !job ? 'The new climate comes once the land is done' : job && (shown || lastClimateOf(frame)) ? 'Working out the new climate…' : job ? `Working out the climate of ${job.frame.time.toFixed(0)} Myr…` : playing ? 'Pause on a moment to see its climate' : `No climate for ${t} Myr`;
         act = job || playing ? null : b.finishJob ? 'Work it out now' : 'Try again';
     } else if (shown && CLIMATE_SUB.has(view.layer) && !job && !playing && !climateStale(fin) && (fin.climateVersion ?? 1) !== CLIMATE_VERSION) {
         text = 'This is the climate it was saved with, an earlier version’s'; act = 'See the new one';

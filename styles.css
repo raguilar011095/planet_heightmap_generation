@@ -1517,6 +1517,8 @@ body.edits-pending #hoverInfo { bottom: 112px; }
     #climateAdjust { min-height: var(--size-touch); }
     .layer-subbar select { min-height: 44px; }
     .legend-card { top: calc(var(--nav-h) + 108px); bottom: auto; left: 8px; right: 8px; width: auto; max-height: 28vh; }
+    /* (a message under the layer's own button — Change climate, the season: the legend makes room for it) */
+    body:has(#climateChip:not([hidden])):has(#climateAdjust:not([hidden]), #season:not([hidden])) .legend-card { top: calc(var(--nav-h) + 172px); }
     .view-strip.in-sheet { font-size: 14px; }
     .view-strip.in-sheet select, .vs-seg button { min-height: 44px; font-size: 14px; }
     .vs-seg button { padding: 0 18px; }
